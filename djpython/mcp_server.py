@@ -16,11 +16,12 @@ from typing import Any, Dict, List
 
 from djpython.ai_providers import understand_audio
 from djpython.dsp import (
+    available_decoders,
     highpass_filter,
-    load_wav,
+    load_audio,
     lowpass_filter,
     normalize_lufs_approx,
-    save_wav,
+    save_audio,
     trim_silence,
 )
 from djpython.embeddings import AudioVectorIndex, compare_audio, embed_audio
@@ -97,7 +98,7 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "process_audio",
-        "description": "Clean and process a WAV file with optional high-pass rumble removal, low-pass filter, silence trimming, and LUFS loudness normalization.",
+        "description": "Clean and process any supported audio file (WAV, MP3, FLAC, M4A, AAC, OGG, OPUS, AIFF, CAF) with optional high-pass rumble removal, low-pass filter, silence trimming, and LUFS loudness normalization.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -110,6 +111,23 @@ TOOLS: List[Dict[str, Any]] = [
             },
             "required": ["source", "output"],
         },
+    },
+    {
+        "name": "convert_audio",
+        "description": "Convert an audio file between supported formats (WAV, M4A, FLAC, AIFF, CAF, MP3, OGG, OPUS).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string"},
+                "output": {"type": "string"},
+            },
+            "required": ["source", "output"],
+        },
+    },
+    {
+        "name": "supported_formats",
+        "description": "List supported audio file extensions and active local decoders/encoders on this machine.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
 ]
 
@@ -134,7 +152,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             provider=args.get("provider", "auto"),
         )
     if name == "process_audio":
-        buf = load_wav(args["source"])
+        buf = load_audio(args["source"])
         samples = list(buf.samples)
         if args.get("highpass_hz"):
             samples = highpass_filter(samples, buf.sample_rate, float(args["highpass_hz"]))
@@ -144,8 +162,19 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             samples = trim_silence(samples, buf.sample_rate, threshold_db=float(args["trim_silence_db"]))
         if args.get("target_lufs") is not None:
             samples = normalize_lufs_approx(samples, target_lufs=float(args["target_lufs"]))
-        out_path = save_wav(args["output"], samples, buf.sample_rate)
+        out_path = save_audio(args["output"], samples, buf.sample_rate)
         return {"output": out_path, "sample_rate": buf.sample_rate, "frames": len(samples)}
+    if name == "convert_audio":
+        buf = load_audio(args["source"])
+        out_path = save_audio(args["output"], buf)
+        return {
+            "output": out_path,
+            "source_format": buf.source_format,
+            "sample_rate": buf.sample_rate,
+            "duration_seconds": round(buf.duration, 4),
+        }
+    if name == "supported_formats":
+        return available_decoders()
     raise ValueError(f"Unknown MCP tool: {name}")
 
 
@@ -164,7 +193,7 @@ def handle_rpc_request(req: Dict[str, Any]) -> Dict[str, Any] | None:
             "result": {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "djpython-mcp", "version": "2.0.0"},
+                "serverInfo": {"name": "djpython-mcp", "version": "2.1.0"},
             },
         }
     if method == "tools/list":

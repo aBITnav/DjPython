@@ -46,7 +46,13 @@ def _call_gemini_audio(
         ".mp3": "audio/mp3",
         ".flac": "audio/flac",
         ".ogg": "audio/ogg",
+        ".opus": "audio/ogg",
         ".m4a": "audio/mp4",
+        ".aac": "audio/aac",
+        ".aiff": "audio/aiff",
+        ".aif": "audio/aiff",
+        ".webm": "audio/webm",
+        ".mp4": "audio/mp4",
     }.get(ext, "audio/wav")
 
     url = (

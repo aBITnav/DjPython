@@ -18,7 +18,7 @@ from djpython.dsp import (
     compute_mel_and_mfcc,
     estimate_bpm,
     estimate_pitch_f0,
-    load_wav,
+    load_audio,
     stft_magnitudes,
     voice_activity_segments,
 )
@@ -58,6 +58,8 @@ class AudioInsights:
     mfcc_mean: List[float] = field(default_factory=list)
     quality_score: int = 0
     key_insights: List[str] = field(default_factory=list)
+    source_format: str = "wav"
+    decoder_used: str = "stdlib_wave"
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -233,9 +235,11 @@ def analyze_buffer(buf: AudioBuffer) -> AudioInsights:
         mfcc_mean=mfcc_mean,
         quality_score=score,
         key_insights=bullets,
+        source_format=buf.source_format,
+        decoder_used=buf.decoder_used,
     )
 
 
 def analyze_audio(path: PathLike) -> AudioInsights:
-    """Load a WAV file and return full structured AudioInsights."""
-    return analyze_buffer(load_wav(path))
+    """Load any supported audio file and return full structured AudioInsights."""
+    return analyze_buffer(load_audio(path))

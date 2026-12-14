@@ -16,12 +16,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from djpython.dsp import (
+    SUPPORTED_AUDIO_EXTENSIONS,
     AudioBuffer,
     PathLike,
     compute_chroma,
     compute_mel_and_mfcc,
     estimate_pitch_f0,
-    load_wav,
+    load_audio,
     stft_magnitudes,
 )
 
@@ -185,8 +186,8 @@ def embed_buffer(buf: AudioBuffer, backend: str = "spectral") -> AudioEmbedding:
 
 
 def embed_audio(path: PathLike, backend: str = "spectral") -> AudioEmbedding:
-    """Load a WAV file and compute its 128-dim L2-normalized embedding."""
-    return embed_buffer(load_wav(path), backend=backend)
+    """Load any supported audio file and compute its 128-dim L2-normalized embedding."""
+    return embed_buffer(load_audio(path), backend=backend)
 
 
 def compare_audio(path_a: PathLike, path_b: PathLike, backend: str = "spectral") -> Dict[str, Any]:
@@ -254,13 +255,20 @@ class AudioVectorIndex:
         self.entries.append(entry)
         return entry
 
-    def add_directory(self, directory: PathLike, recursive: bool = True) -> int:
+    def add_directory(
+        self,
+        directory: PathLike,
+        recursive: bool = True,
+        extensions: Optional[Sequence[str]] = None,
+    ) -> int:
         root = Path(directory)
-        pattern = "**/*.wav" if recursive else "*.wav"
+        allowed = {e.lower() for e in (extensions or SUPPORTED_AUDIO_EXTENSIONS)}
+        iterator = root.rglob("*") if recursive else root.glob("*")
         count = 0
-        for wav_path in sorted(root.glob(pattern)):
-            self.add(wav_path, item_id=str(wav_path.relative_to(root)))
-            count += 1
+        for audio_path in sorted(iterator):
+            if audio_path.is_file() and audio_path.suffix.lower() in allowed:
+                self.add(audio_path, item_id=str(audio_path.relative_to(root)))
+                count += 1
         return count
 
     def search_vector(self, query_vec: Sequence[float], top_k: int = 5) -> List[Dict[str, Any]]:
@@ -332,8 +340,8 @@ def fingerprint_buffer(buf: AudioBuffer, peaks_per_frame: int = 3, fanout: int =
 
 
 def fingerprint_audio(path: PathLike) -> List[str]:
-    """Generate spectral constellation hashes for a WAV file."""
-    return fingerprint_buffer(load_wav(path))
+    """Generate spectral constellation hashes for any supported audio file."""
+    return fingerprint_buffer(load_audio(path))
 
 
 def fingerprint_similarity(fp_a: Sequence[str], fp_b: Sequence[str]) -> float:

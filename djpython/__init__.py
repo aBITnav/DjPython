@@ -1,12 +1,16 @@
-"""DjPython v2.0: AI-First Audio Processing, Insights, Embeddings & Forensics."""
+"""DjPython v2.1: AI-First Multi-Format Audio Processing, Insights, Embeddings & Forensics."""
 
 from djpython.ai_providers import understand_audio
 from djpython.dsp import (
+    SUPPORTED_AUDIO_EXTENSIONS,
     AudioBuffer,
+    available_decoders,
     highpass_filter,
+    load_audio,
     load_wav,
     lowpass_filter,
     normalize_lufs_approx,
+    save_audio,
     save_wav,
     trim_silence,
     voice_activity_segments,
@@ -61,7 +65,7 @@ except ImportError:  # pragma: no cover - optional numpy/scipy acceleration
     resample_audio = None  # type: ignore[assignment]
     write_wav = None  # type: ignore[assignment]
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 __all__ = [
     "AudioBuffer",
@@ -71,6 +75,7 @@ __all__ = [
     "AudioVectorIndex",
     "ForensicFinding",
     "ForensicReport",
+    "SUPPORTED_AUDIO_EXTENSIONS",
     "__version__",
     "align_channels",
     "analyze_audio",
@@ -78,6 +83,7 @@ __all__ = [
     "apply_fade",
     "audit_audio",
     "audit_buffer",
+    "available_decoders",
     "compare_audio",
     "cosine_similarity",
     "embed_audio",
@@ -89,6 +95,7 @@ __all__ = [
     "gain",
     "get_info",
     "highpass_filter",
+    "load_audio",
     "load_wav",
     "loud",
     "lowpass_filter",
@@ -98,6 +105,7 @@ __all__ = [
     "normalize_lufs_approx",
     "read_wav",
     "resample_audio",
+    "save_audio",
     "save_wav",
     "trim_silence",
     "understand_audio",

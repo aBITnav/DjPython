@@ -1,4 +1,4 @@
-# DjPython v2.0 — AI-First Audio Processing, Understanding, Embeddings & Forensics
+# DjPython v2.1 — AI-First Multi-Format Audio Processing, Understanding, Embeddings & Forensics
 
 <p align="center">
   <a href="https://abitnav.github.io/DjPython/">
@@ -11,7 +11,7 @@
 
 > **Live Browser Audio Forensics & Spectrogram Studio:** **[https://abitnav.github.io/DjPython/](https://abitnav.github.io/DjPython/)**
 >
-> **DjPython v2.0** is an **AI-first, zero-dependency-capable Python library, CLI, and native MCP Server** built to be the go-to toolkit for **audio processing, acoustic insights, semantic audio embeddings & search, constellation fingerprinting, and 5-pillar audio forensics** — with optional NumPy/SciPy acceleration and native **Google Gemini multimodal audio understanding**.
+> **DjPython v2.1** is an **AI-first, zero-dependency-capable Python library, CLI, and native MCP Server** built to be the go-to toolkit for **multi-format audio processing (`WAV`, `MP3`, `FLAC`, `M4A/AAC`, `OGG`, `OPUS`, `AIFF`, `CAF`, `MP4`), acoustic insights, semantic audio embeddings & search, constellation fingerprinting, and 5-pillar audio forensics** — with optional NumPy/SciPy acceleration and native **Google Gemini multimodal audio understanding**.
 
 ---
 
@@ -19,7 +19,7 @@
 
 ```mermaid
 flowchart LR
-    A["Raw Audio (WAV / PCM)"] --> B["djpython.dsp<br/>FFT/STFT · Mel · MFCC · Chroma<br/>VAD · EQ · LUFS · BPM"]
+    A["Any Audio (WAV · MP3 · FLAC · M4A · OGG · AIFF · CAF)"] --> B["djpython.dsp<br/>Universal Loader · FFT/STFT · Mel · MFCC<br/>Chroma · VAD · EQ · LUFS · BPM"]
     B --> C["djpython.insights<br/>Key · Pitch F0 · Quality Score<br/>Speech/Music Executive Insights"]
     B --> D["djpython.embeddings<br/>128-Dim L2 Embeddings<br/>Cosine k-NN Index & Fingerprints"]
     B --> E["djpython.forensics<br/>Splice · Codec Cutoff · Zero-Runs<br/>50/60 Hz ENF Hum · Clipping"]
@@ -48,8 +48,12 @@ Explainable signal-processing probes that output a transparent **0–100 Authent
 - **Persistent Vector Search (`AudioVectorIndex`):** Index entire directories of WAV files into JSON and query top-$K$ acoustically similar matches via cosine similarity.
 - **Shazam-Style Constellation Fingerprinting (`fingerprint_audio`):** Extracts `(f1_bin, f2_bin, dt)` spectral peak landmarks for exact duplicate & excerpt matching.
 
-### 4. 🎛 Audio Processing & Vectorized Mixing (`djpython.dsp` & `djpython.mixer`)
-- Zero-dependency cleanup pipeline (`djpython process`): RC high-pass rumble removal, low-pass filter, silence trimming (`--trim-db`), and approximate LUFS loudness normalization (`--lufs`).
+### 4. 🎛 Universal Multi-Format I/O, Cleanup & Mixing (`djpython.dsp` & `djpython.mixer`)
+- **Universal Zero-Pip-Install Decoder Cascade (`load_audio` / `save_audio`):**
+  - **Pure Python stdlib:** 8/16/24/32-bit PCM WAV, **IEEE 32/64-bit float WAV**, and AIFF/AU.
+  - **Auto-detected OS decoders:** **`ffmpeg`** (Linux/macOS/Windows: MP3, FLAC, M4A, AAC, OGG, OPUS, WebM, WMA, MP4/MOV) and macOS built-in **`afconvert`** (preinstalled on macOS: MP3, M4A/AAC, FLAC, AIFF, CAF, ALAC, MP4) + optional `soundfile`/`sox`.
+  - **Format-Aware Forensics:** Tracks `source_format` so native MP3/M4A bandwidth ceilings are recognized as expected compression, while MP3 cutoffs hidden inside `.wav`/`.flac` containers trigger a **Fake Lossless Transcode** alert.
+- Zero-dependency cleanup & conversion (`djpython process`, `djpython convert`, `djpython formats`): high-pass rumble removal, low-pass filter, silence trimming (`--trim-db`), and approximate LUFS loudness normalization (`--lufs`).
 - Full backward-compatible NumPy/SciPy multi-track mixing (`mix`, `mix_tracks`, `gain`/`loud`, `fade`, `resample_audio`, `get_info`).
 
 ### 5. 🤖 Native Stdio MCP Server (`djpython mcp`)
@@ -64,7 +68,7 @@ Plug DjPython straight into **Antigravity, Claude Desktop, or Cursor** (`AGENTS.
   }
 }
 ```
-Exposes 7 agent tools: `analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`.
+Exposes 9 agent tools: `analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`, `convert_audio`, `supported_formats`.
 
 ---
 
@@ -100,8 +104,10 @@ djpython compare original.wav edited.wav
 # 5. AI-first multimodal audio understanding (uses GEMINI_API_KEY if set, else offline)
 djpython understand meeting.wav --provider auto
 
-# 6. Zero-dependency audio cleanup (high-pass + silence trim + -16 LUFS normalize)
-djpython process raw.wav -o clean.wav --highpass 80 --trim-db -40 --lufs -16
+# 6. Zero-dependency audio cleanup & format conversion (WAV, M4A, FLAC, AIFF, CAF, MP3, OGG)
+djpython process raw.mp3 -o clean.flac --highpass 80 --trim-db -40 --lufs -16
+djpython convert voice_memo.m4a -o voice_memo.wav
+djpython formats --agent
 
 # 7. Launch native stdio MCP server for AI agents
 djpython mcp

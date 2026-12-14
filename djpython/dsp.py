@@ -9,18 +9,59 @@ from __future__ import annotations
 import array
 import cmath
 import math
+import shutil
 import struct
+import subprocess
+import tempfile
 import wave
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 try:
     import numpy as _np  # type: ignore
 except ImportError:  # pragma: no cover - pure stdlib fallback
     _np = None
 
+try:
+    import aifc as _aifc  # type: ignore  # Removed in Python 3.13
+except ImportError:  # pragma: no cover
+    _aifc = None
+
+try:
+    import sunau as _sunau  # type: ignore  # Removed in Python 3.13
+except ImportError:  # pragma: no cover
+    _sunau = None
+
 PathLike = Union[str, Path]
+
+SUPPORTED_AUDIO_EXTENSIONS: Tuple[str, ...] = (
+    ".wav",
+    ".mp3",
+    ".flac",
+    ".m4a",
+    ".aac",
+    ".ogg",
+    ".opus",
+    ".aiff",
+    ".aif",
+    ".aifc",
+    ".caf",
+    ".au",
+    ".snd",
+    ".wma",
+    ".webm",
+    ".mp4",
+    ".mov",
+    ".amr",
+    ".3gp",
+)
+
+LOSSY_FORMATS = frozenset(
+    {"mp3", "m4a", "aac", "ogg", "opus", "wma", "webm", "amr", "3gp", "mp4", "mov"}
+)
+
+LOSSLESS_FORMATS = frozenset({"wav", "flac", "aiff", "aif", "aifc", "caf", "au", "snd", "alac"})
 
 
 @dataclass
@@ -33,6 +74,8 @@ class AudioBuffer:
     raw_channels: Optional[List[List[float]]] = None
     sample_width: int = 2
     path: str = ""
+    source_format: str = "wav"
+    decoder_used: str = "stdlib_wave"
 
     @property
     def num_frames(self) -> int:
@@ -43,21 +86,160 @@ class AudioBuffer:
         return len(self.samples) / float(self.sample_rate) if self.sample_rate > 0 else 0.0
 
 
-def load_wav(path: PathLike) -> AudioBuffer:
-    """Read an uncompressed PCM WAV file (8/16/24/32-bit) into normalized floats."""
-    p = Path(path)
-    if not p.exists():
-        raise FileNotFoundError(f"WAV file not found: {p}")
+def available_decoders() -> Dict[str, Any]:
+    """Report which audio decoders/encoders are available on the current machine."""
+    has_ffmpeg = shutil.which("ffmpeg") is not None
+    has_afconvert = shutil.which("afconvert") is not None
+    has_sox = shutil.which("sox") is not None
+    has_sf = False
+    try:
+        import soundfile  # type: ignore  # noqa: F401
+        has_sf = True
+    except ImportError:
+        pass
 
-    with wave.open(str(p), "rb") as wf:
-        sr = wf.getframerate()
-        nch = wf.getnchannels()
-        sw = wf.getsampwidth()
-        nframes = wf.getnframes()
-        raw = wf.readframes(nframes)
+    formats = [".wav"]
+    if _aifc is not None or has_afconvert or has_ffmpeg or has_sf:
+        formats.extend([".aiff", ".aif", ".aifc"])
+    if _sunau is not None or has_ffmpeg or has_sox:
+        formats.extend([".au", ".snd"])
+    if has_afconvert or has_ffmpeg or has_sf or has_sox:
+        formats.extend([".flac", ".caf"])
+    if has_afconvert or has_ffmpeg:
+        formats.extend([".mp3", ".m4a", ".aac", ".mp4", ".mov", ".amr", ".3gp"])
+    if has_ffmpeg or has_sf or has_sox:
+        formats.extend([".ogg", ".opus"])
+    if has_ffmpeg:
+        formats.extend([".wma", ".webm"])
+
+    # Deduplicate preserving order
+    seen = set()
+    uniq_formats = [f for f in formats if not (f in seen or seen.add(f))]
+    return {
+        "native_stdlib": ["wav_pcm", "wav_ieee_float"]
+        + (["aiff"] if _aifc else [])
+        + (["au"] if _sunau else []),
+        "system_backends": {
+            "ffmpeg": has_ffmpeg,
+            "afconvert_macos": has_afconvert,
+            "sox": has_sox,
+        },
+        "python_backends": {
+            "soundfile": has_sf,
+            "numpy_fft": _np is not None,
+        },
+        "supported_extensions": uniq_formats,
+    }
+
+
+def _downmix_interleaved(vals: Sequence[float], nch: int, nframes: int) -> Tuple[List[float], List[List[float]]]:
+    if nch == 1:
+        mono = list(vals)
+        return mono, [mono]
+    ch_data = [list(vals[c::nch]) for c in range(nch)]
+    inv = 1.0 / float(nch)
+    mono = [sum(ch_data[c][i] for c in range(nch)) * inv for i in range(nframes)]
+    return mono, ch_data
+
+
+def _load_wav_riff_fallback(p: Path) -> Optional[AudioBuffer]:
+    """Pure-Python RIFF parser for IEEE 32/64-bit float WAV (tag 3) & WAVE_FORMAT_EXTENSIBLE (0xFFFE) PCM."""
+    data = p.read_bytes()
+    if len(data) < 44 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        return None
+    pos = 12
+    fmt_tag = 0
+    nch = 0
+    sr = 0
+    bits = 0
+    raw_audio = b""
+    while pos + 8 <= len(data):
+        cid = data[pos : pos + 4]
+        csize = struct.unpack_from("<I", data, pos + 4)[0]
+        cstart = pos + 8
+        cend = min(len(data), cstart + csize)
+        if cid == b"fmt " and csize >= 16:
+            fmt_tag, nch, sr, _, _, bits = struct.unpack_from("<HHIIHH", data, cstart)
+            # WAVE_FORMAT_EXTENSIBLE (0xFFFE): read SubFormat GUID first 2 bytes
+            if fmt_tag == 0xFFFE and csize >= 26:
+                fmt_tag = struct.unpack_from("<H", data, cstart + 24)[0]
+        elif cid == b"data":
+            raw_audio = data[cstart:cend]
+        pos = cend + (csize & 1)
+
+    if nch <= 0 or sr <= 0 or not raw_audio:
+        return None
+
+    sw = bits // 8
+    if fmt_tag == 3 and bits in (32, 64):
+        count = len(raw_audio) // sw
+        fmt_char = "f" if bits == 32 else "d"
+        arr = array.array(fmt_char)
+        arr.frombytes(raw_audio[: count * sw])
+        vals = [max(-1.0, min(1.0, float(v))) for v in arr]
+        decoder = "stdlib_riff_float"
+    elif fmt_tag == 1 and sw in (1, 2, 3, 4):
+        if sw == 1:
+            vals = [(b - 128.0) / 128.0 for b in raw_audio]
+        elif sw == 2:
+            arr_i16 = array.array("h")
+            arr_i16.frombytes(raw_audio[: (len(raw_audio) // 2) * 2])
+            vals = [v / 32768.0 for v in arr_i16]
+        elif sw == 3:
+            vals = []
+            for i in range(0, len(raw_audio) - 2, 3):
+                b0, b1, b2 = raw_audio[i], raw_audio[i + 1], raw_audio[i + 2]
+                signed = b0 | (b1 << 8) | (b2 << 16)
+                if signed & 0x800000:
+                    signed -= 0x1000000
+                vals.append(signed / 8388608.0)
+        else:
+            arr_i32 = array.array("i")
+            arr_i32.frombytes(raw_audio[: (len(raw_audio) // 4) * 4])
+            vals = [v / 2147483648.0 for v in arr_i32]
+        decoder = "stdlib_riff_extensible"
+    else:
+        return None
+
+    nframes = len(vals) // nch
+    mono, ch_data = _downmix_interleaved(vals, nch, nframes)
+    return AudioBuffer(
+        sample_rate=sr,
+        samples=mono,
+        channels=nch,
+        raw_channels=ch_data,
+        sample_width=sw,
+        path=str(p),
+        source_format="wav",
+        decoder_used=decoder,
+    )
+
+
+def _load_wav_stdlib(p: Path) -> AudioBuffer:
+    """Read an uncompressed PCM WAV (or IEEE float / extensible WAV) using pure stdlib."""
+    try:
+        with wave.open(str(p), "rb") as wf:
+            sr = wf.getframerate()
+            nch = wf.getnchannels()
+            sw = wf.getsampwidth()
+            nframes = wf.getnframes()
+            raw = wf.readframes(nframes)
+    except wave.Error:
+        alt = _load_wav_riff_fallback(p)
+        if alt is not None:
+            return alt
+        raise
 
     if nframes == 0:
-        return AudioBuffer(sample_rate=sr, samples=[], channels=nch, sample_width=sw, path=str(p))
+        return AudioBuffer(
+            sample_rate=sr,
+            samples=[],
+            channels=nch,
+            sample_width=sw,
+            path=str(p),
+            source_format="wav",
+            decoder_used="stdlib_wave",
+        )
 
     if sw == 1:
         vals = [(b - 128.0) / 128.0 for b in raw]
@@ -80,14 +262,7 @@ def load_wav(path: PathLike) -> AudioBuffer:
     else:
         raise ValueError(f"Unsupported WAV sample width: {sw} bytes")
 
-    if nch == 1:
-        mono = vals
-        ch_data = [vals]
-    else:
-        ch_data = [vals[c::nch] for c in range(nch)]
-        inv = 1.0 / nch
-        mono = [sum(ch_data[c][i] for c in range(nch)) * inv for i in range(nframes)]
-
+    mono, ch_data = _downmix_interleaved(vals, nch, nframes)
     return AudioBuffer(
         sample_rate=sr,
         samples=mono,
@@ -95,7 +270,198 @@ def load_wav(path: PathLike) -> AudioBuffer:
         raw_channels=ch_data,
         sample_width=sw,
         path=str(p),
+        source_format="wav",
+        decoder_used="stdlib_wave",
     )
+
+
+def _load_aiff_stdlib(p: Path) -> Optional[AudioBuffer]:
+    """Read uncompressed AIFF/AIFC using Python stdlib aifc (when available)."""
+    if _aifc is None:
+        return None
+    try:
+        with _aifc.open(str(p), "rb") as af:
+            sr = af.getframerate()
+            nch = af.getnchannels()
+            sw = af.getsampwidth()
+            nframes = af.getnframes()
+            raw = af.readframes(nframes)
+    except Exception:
+        return None
+
+    if nframes == 0:
+        return AudioBuffer(
+            sample_rate=sr,
+            samples=[],
+            channels=nch,
+            sample_width=sw,
+            path=str(p),
+            source_format=p.suffix.lower().lstrip(".") or "aiff",
+            decoder_used="stdlib_aifc",
+        )
+
+    # AIFF is big-endian signed PCM
+    if sw == 1:
+        vals = [struct.unpack_from(">b", raw, i)[0] / 128.0 for i in range(len(raw))]
+    elif sw == 2:
+        count = len(raw) // 2
+        vals = [v / 32768.0 for v in struct.unpack(f">{count}h", raw[: count * 2])]
+    elif sw == 3:
+        vals = []
+        for i in range(0, len(raw), 3):
+            b0, b1, b2 = raw[i], raw[i + 1], raw[i + 2]
+            signed = (b0 << 16) | (b1 << 8) | b2
+            if signed & 0x800000:
+                signed -= 0x1000000
+            vals.append(signed / 8388608.0)
+    elif sw == 4:
+        count = len(raw) // 4
+        vals = [v / 2147483648.0 for v in struct.unpack(f">{count}i", raw[: count * 4])]
+    else:
+        return None
+
+    mono, ch_data = _downmix_interleaved(vals, nch, nframes)
+    return AudioBuffer(
+        sample_rate=sr,
+        samples=mono,
+        channels=nch,
+        raw_channels=ch_data,
+        sample_width=sw,
+        path=str(p),
+        source_format=p.suffix.lower().lstrip(".") or "aiff",
+        decoder_used="stdlib_aifc",
+    )
+
+
+def _decode_via_external_to_wav(p: Path) -> Tuple[AudioBuffer, str]:
+    """Decode any audio/video-audio format via ffmpeg, macOS afconvert, sox, or soundfile."""
+    src_fmt = p.suffix.lower().lstrip(".") or "unknown"
+    errors: List[str] = []
+
+    # 1. Try optional soundfile (libsndfile: FLAC, OGG, OPUS, WAV, AIFF, CAF)
+    try:
+        import soundfile as sf  # type: ignore
+
+        data, sr = sf.read(str(p), dtype="float64", always_2d=True)
+        nframes, nch = data.shape
+        ch_data = [data[:, c].tolist() for c in range(nch)]
+        mono = (data.mean(axis=1)).tolist() if nch > 1 else ch_data[0]
+        return (
+            AudioBuffer(
+                sample_rate=int(sr),
+                samples=mono,
+                channels=int(nch),
+                raw_channels=ch_data,
+                sample_width=2,
+                path=str(p),
+                source_format=src_fmt,
+                decoder_used="soundfile",
+            ),
+            "soundfile",
+        )
+    except ImportError:
+        pass
+    except Exception as exc:
+        errors.append(f"soundfile: {exc}")
+
+    # 2. Try ffmpeg (cross-platform universal decoder)
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        with tempfile.TemporaryDirectory() as td:
+            tmp_wav = Path(td) / "decoded.wav"
+            proc = subprocess.run(
+                [ffmpeg_bin, "-v", "error", "-y", "-i", str(p), "-vn", "-c:a", "pcm_s16le", str(tmp_wav)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0 and tmp_wav.exists() and tmp_wav.stat().st_size > 44:
+                buf = _load_wav_stdlib(tmp_wav)
+                buf.path = str(p)
+                buf.source_format = src_fmt
+                buf.decoder_used = "ffmpeg"
+                return buf, "ffmpeg"
+            errors.append(f"ffmpeg: {proc.stderr.strip() or proc.returncode}")
+
+    # 3. Try macOS built-in afconvert (MP3, M4A, AAC, FLAC, AIFF, CAF, ALAC, AMR, MP4)
+    afconvert_bin = shutil.which("afconvert")
+    if afconvert_bin:
+        with tempfile.TemporaryDirectory() as td:
+            tmp_wav = Path(td) / "decoded.wav"
+            proc = subprocess.run(
+                [afconvert_bin, "-f", "WAVE", "-d", "LEI16", str(p), str(tmp_wav)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0 and tmp_wav.exists() and tmp_wav.stat().st_size > 44:
+                buf = _load_wav_stdlib(tmp_wav)
+                buf.path = str(p)
+                buf.source_format = src_fmt
+                buf.decoder_used = "afconvert"
+                return buf, "afconvert"
+            errors.append(f"afconvert: {proc.stderr.strip() or proc.returncode}")
+
+    # 4. Try sox
+    sox_bin = shutil.which("sox")
+    if sox_bin:
+        with tempfile.TemporaryDirectory() as td:
+            tmp_wav = Path(td) / "decoded.wav"
+            proc = subprocess.run(
+                [sox_bin, str(p), "-b", "16", "-e", "signed-integer", str(tmp_wav)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0 and tmp_wav.exists() and tmp_wav.stat().st_size > 44:
+                buf = _load_wav_stdlib(tmp_wav)
+                buf.path = str(p)
+                buf.source_format = src_fmt
+                buf.decoder_used = "sox"
+                return buf, "sox"
+            errors.append(f"sox: {proc.stderr.strip() or proc.returncode}")
+
+    detail = "; ".join(errors) if errors else "no system decoder found"
+    raise RuntimeError(
+        f"Cannot decode audio file '{p}' (.{src_fmt}): {detail}. "
+        f"Install ffmpeg (e.g. 'brew install ffmpeg' or 'apt install ffmpeg') "
+        f"or 'pip install soundfile' to enable universal format decoding."
+    )
+
+
+def load_audio(path: PathLike) -> AudioBuffer:
+    """Load ANY supported audio format (WAV, MP3, FLAC, M4A, AAC, OGG, OPUS, AIFF, CAF, MP4).
+
+    Uses a zero-dependency decoder cascade:
+      1. Pure Python stdlib for PCM/IEEE-float WAV and AIFF.
+      2. Optional soundfile (libsndfile) if installed.
+      3. Auto-detected system decoders: ffmpeg, macOS afconvert, or sox.
+    """
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"Audio file not found: {p}")
+
+    ext = p.suffix.lower()
+    if ext == ".wav":
+        try:
+            return _load_wav_stdlib(p)
+        except Exception:
+            # Compressed WAV (e.g. ADPCM / mu-law / MP3-in-WAV) falls through to system decoder
+            buf, _ = _decode_via_external_to_wav(p)
+            return buf
+
+    if ext in (".aiff", ".aif", ".aifc"):
+        aiff_buf = _load_aiff_stdlib(p)
+        if aiff_buf is not None:
+            return aiff_buf
+
+    buf, _ = _decode_via_external_to_wav(p)
+    return buf
+
+
+def load_wav(path: PathLike) -> AudioBuffer:
+    """Load a WAV (or any other supported audio format) into a normalized AudioBuffer."""
+    return load_audio(path)
 
 
 def save_wav(
@@ -121,6 +487,61 @@ def save_wav(
         wf.setframerate(int(sample_rate))
         wf.writeframes(pcm.tobytes())
     return str(p)
+
+
+def save_audio(
+    path: PathLike,
+    samples: Union[AudioBuffer, Sequence[float]],
+    sample_rate: int = 16000,
+) -> str:
+    """Write audio to WAV, M4A/AAC, FLAC, MP3, OGG, OPUS, AIFF, or CAF based on extension."""
+    p = Path(path)
+    ext = p.suffix.lower() or ".wav"
+    if ext == ".wav":
+        return save_wav(p, samples, sample_rate=sample_rate)
+
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as td:
+        tmp_wav = Path(td) / "stage.wav"
+        save_wav(tmp_wav, samples, sample_rate=sample_rate)
+
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if ffmpeg_bin:
+            proc = subprocess.run(
+                [ffmpeg_bin, "-v", "error", "-y", "-i", str(tmp_wav), str(p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0 and p.exists():
+                return str(p)
+
+        afconvert_bin = shutil.which("afconvert")
+        if afconvert_bin:
+            af_map = {
+                ".m4a": ("m4af", "aac"),
+                ".aac": ("adts", "aac"),
+                ".flac": ("flac", "flac"),
+                ".aiff": ("AIFF", "BEI16"),
+                ".aif": ("AIFF", "BEI16"),
+                ".aifc": ("AIFC", "BEI16"),
+                ".caf": ("caff", "LEI16"),
+            }
+            if ext in af_map:
+                ffmt, dfmt = af_map[ext]
+                proc = subprocess.run(
+                    [afconvert_bin, "-f", ffmt, "-d", dfmt, str(tmp_wav), str(p)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if proc.returncode == 0 and p.exists():
+                    return str(p)
+
+    raise RuntimeError(
+        f"Cannot encode output format '{ext}' for '{p}'. "
+        f"Use .wav (always built-in), or install ffmpeg (macOS afconvert supports .m4a/.aac/.flac/.aiff/.caf)."
+    )
 
 
 def hann_window(n: int) -> List[float]:

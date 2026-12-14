@@ -12,10 +12,11 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Sequence
 
 from djpython.dsp import (
+    LOSSY_FORMATS,
     AudioBuffer,
     PathLike,
     estimate_pitch_f0,
-    load_wav,
+    load_audio,
     stft_magnitudes,
 )
 
@@ -51,6 +52,8 @@ class ForensicReport:
     enf_mains_hum: Dict[str, Any]
     integrity_metrics: Dict[str, Any]
     findings: List[ForensicFinding] = field(default_factory=list)
+    source_format: str = "wav"
+    decoder_used: str = "stdlib_wave"
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -63,7 +66,7 @@ class ForensicReport:
             "",
             f"- **Authenticity Score:** `{self.authenticity_score} / 100` (**Risk: {self.risk_level}**)",
             f"- **Verdict:** {self.verdict}",
-            f"- **Format:** `{self.sample_rate} Hz` · `{self.duration_seconds:.2f}s` · Effective Bandwidth `~{self.estimated_bandwidth_hz:.0f} Hz`",
+            f"- **Format:** `{self.source_format.upper()}` (`{self.sample_rate} Hz` · `{self.duration_seconds:.2f}s` · Effective Bandwidth `~{self.estimated_bandwidth_hz:.0f} Hz` · Decoder `{self.decoder_used}`)",
             f"- **Suspected Lossy Re-Encoding:** `{'YES' if self.suspected_lossy_transcode else 'NO'}`",
             f"- **Detected Splice Candidates:** `{self.splice_timestamps_s or 'None'}`",
             f"- **ENF Mains-Hum Probe:** `{self.enf_mains_hum.get('dominant_grid', 'None')}` (SNR `{self.enf_mains_hum.get('snr_db', 0.0)} dB`)",
@@ -154,6 +157,7 @@ def _detect_codec_cutoff(
     sr: int,
     n_fft: int,
     findings: List[ForensicFinding],
+    source_format: str = "wav",
 ) -> tuple[float, bool]:
     """Detect sharp high-frequency brick-wall cutoffs typical of lossy re-encoding."""
     nyquist = sr / 2.0
@@ -180,22 +184,52 @@ def _detect_codec_cutoff(
 
     # Check if there is a sharp brick-wall cliff significantly below Nyquist
     ratio = eff_bw / nyquist
-    suspected = ratio < 0.78 and eff_bw < (nyquist - 2500.0)
-    if suspected:
+    cutoff_present = ratio < 0.78 and eff_bw < (nyquist - 2500.0)
+    is_native_lossy = source_format.lower() in LOSSY_FORMATS
+
+    if cutoff_present and not is_native_lossy:
         findings.append(
             ForensicFinding(
                 category="codec",
                 severity="medium",
                 title="High-Frequency Brick-Wall Spectral Cutoff (Possible Transcode / Vocoder)",
                 detail=(
-                    f"Container sample rate is {sr} Hz (Nyquist {nyquist:.0f} Hz), yet spectral "
-                    f"energy drops >40 dB above ~{eff_bw:.0f} Hz—consistent with lossy MP3/AAC "
-                    f"re-encoding or bandwidth-limited neural audio synthesis."
+                    f"Lossless container ({source_format.upper()} @ {sr} Hz, Nyquist {nyquist:.0f} Hz) "
+                    f"drops >40 dB above ~{eff_bw:.0f} Hz—consistent with lossy MP3/AAC "
+                    f"re-encoding masquerading as lossless or bandwidth-limited neural audio synthesis."
                 ),
-                evidence={"effective_bw_hz": round(eff_bw, 1), "nyquist_hz": round(nyquist, 1)},
+                evidence={
+                    "effective_bw_hz": round(eff_bw, 1),
+                    "nyquist_hz": round(nyquist, 1),
+                    "source_format": source_format,
+                },
             )
         )
-    return eff_bw, suspected
+        return eff_bw, True
+
+    if cutoff_present and is_native_lossy:
+        # Native lossy formats naturally low-pass high frequencies; flag only as info unless extreme
+        sev = "low" if (nyquist >= 11000.0 and eff_bw < 4500.0) else "info"
+        findings.append(
+            ForensicFinding(
+                category="codec",
+                severity=sev,
+                title=f"Native {source_format.upper()} Codec Bandwidth Ceiling",
+                detail=(
+                    f"Native lossy {source_format.upper()} file rolls off above ~{eff_bw:.0f} Hz "
+                    f"(Nyquist {nyquist:.0f} Hz), which is expected for psychoacoustic compression"
+                    + (" (very low bitrate / aggressive vocoder bandwidth)." if sev == "low" else ".")
+                ),
+                evidence={
+                    "effective_bw_hz": round(eff_bw, 1),
+                    "nyquist_hz": round(nyquist, 1),
+                    "source_format": source_format,
+                },
+            )
+        )
+        return eff_bw, False
+
+    return eff_bw, False
 
 
 def _detect_synthetic_artifacts(
@@ -328,8 +362,10 @@ def audit_buffer(buf: AudioBuffer) -> ForensicReport:
     # Pillar 1: Splice / Noise-Floor Discontinuity
     splices = _detect_splices(x, sr, findings)
 
-    # Pillar 2: Codec / Re-Encoding Brick-Wall Cutoff
-    eff_bw, suspected_lossy = _detect_codec_cutoff(frames, sr, n_fft, findings)
+    # Pillar 2: Codec / Re-Encoding Brick-Wall Cutoff (format-aware)
+    eff_bw, suspected_lossy = _detect_codec_cutoff(
+        frames, sr, n_fft, findings, source_format=buf.source_format
+    )
 
     # Pillar 3: Synthetic / Zero-Run / Prosody Artifacts
     synth_info = _detect_synthetic_artifacts(x, sr, findings)
@@ -401,9 +437,11 @@ def audit_buffer(buf: AudioBuffer) -> ForensicReport:
             **synth_info,
         },
         findings=findings,
+        source_format=buf.source_format,
+        decoder_used=buf.decoder_used,
     )
 
 
 def audit_audio(path: PathLike) -> ForensicReport:
-    """Load a WAV file and run the complete 5-pillar forensic authenticity audit."""
-    return audit_buffer(load_wav(path))
+    """Load any supported audio file and run the complete 5-pillar forensic authenticity audit."""
+    return audit_buffer(load_audio(path))

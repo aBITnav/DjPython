@@ -1,3 +1,10 @@
+2.1.0 (2026-12-13)
+------------------
+- Added universal multi-format audio I/O (`load_audio`, `save_audio`, `available_decoders`) supporting PCM WAV, IEEE 32/64-bit float WAV, AIFF, MP3, FLAC, M4A/AAC, OGG, OPUS, CAF, WebM, and MP4 audio via a zero-pip-install cascade (stdlib + auto-detected `ffmpeg` / macOS built-in `afconvert` / `sox` / optional `soundfile`).
+- Upgraded `djpython.forensics` to be format-aware (distinguishes native lossy MP3/M4A bandwidth ceilings from fraudulent MP3-to-WAV/FLAC fake-lossless transcodes).
+- Upgraded `AudioVectorIndex.add_directory()` to index all supported audio extensions across mixed libraries.
+- Added `djpython convert` and `djpython formats` CLI commands and `convert_audio` + `supported_formats` MCP tools (9 tools total).
+
 2.0.0 (2026-12-13)
 ------------------
 - Transformed DjPython into an AI-First Audio Processing, Understanding, Embedding & Forensics platform.

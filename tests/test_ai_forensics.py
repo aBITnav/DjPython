@@ -8,6 +8,7 @@ import json
 import math
 import os
 import random
+import struct
 import tempfile
 import unittest
 
@@ -16,10 +17,13 @@ from djpython.ai_providers import understand_audio
 from djpython.cli import main as cli_main
 from djpython.dsp import (
     AudioBuffer,
+    available_decoders,
     highpass_filter,
+    load_audio,
     load_wav,
     lowpass_filter,
     normalize_lufs_approx,
+    save_audio,
     save_wav,
     trim_silence,
     voice_activity_segments,
@@ -147,11 +151,14 @@ class TestDjPythonV2(unittest.TestCase):
         self.tmpdir.cleanup()
 
     def test_version_and_exports(self) -> None:
-        self.assertEqual(djpython.__version__, "2.0.0")
+        self.assertEqual(djpython.__version__, "2.1.0")
         self.assertTrue(callable(djpython.analyze_audio))
         self.assertTrue(callable(djpython.audit_audio))
         self.assertTrue(callable(djpython.embed_audio))
         self.assertTrue(callable(djpython.understand_audio))
+        self.assertTrue(callable(djpython.load_audio))
+        self.assertTrue(callable(djpython.save_audio))
+        self.assertTrue(callable(djpython.available_decoders))
 
     def test_dsp_roundtrip_and_cleanup(self) -> None:
         buf = load_wav(self.clean_path)
@@ -274,6 +281,8 @@ class TestDjPythonV2(unittest.TestCase):
                 "search_audio_index",
                 "understand_audio",
                 "process_audio",
+                "convert_audio",
+                "supported_formats",
             },
         )
 
@@ -341,6 +350,80 @@ class TestDjPythonV2(unittest.TestCase):
         rc, out = _run_cli(["info", self.clean_path, "--json"])
         self.assertEqual(rc, 0)
         self.assertEqual(json.loads(out)["sample_rate"], 16000)
+
+        rc, out = _run_cli(["formats", "--agent"])
+        self.assertEqual(rc, 0)
+        self.assertIn(".wav", json.loads(out)["supported_extensions"])
+
+    def test_multi_format_audio_and_format_aware_forensics(self) -> None:
+        # 1. Pure-stdlib IEEE 32-bit float WAV (format tag 3)
+        float_wav = os.path.join(self.root, "float32.wav")
+        sr = 16000
+        samples = [0.4 * math.sin(2.0 * math.pi * 220.0 * i / sr) for i in range(sr)]
+        raw_floats = struct.pack(f"<{len(samples)}f", *samples)
+        fmt_chunk = struct.pack("<4sIHHIIHH", b"fmt ", 16, 3, 1, sr, sr * 4, 4, 32)
+        data_chunk = struct.pack("<4sI", b"data", len(raw_floats)) + raw_floats
+        riff_hdr = struct.pack("<4sI4s", b"RIFF", 4 + len(fmt_chunk) + len(data_chunk), b"WAVE")
+        with open(float_wav, "wb") as f:
+            f.write(riff_hdr + fmt_chunk + data_chunk)
+
+        fbuf = load_audio(float_wav)
+        self.assertEqual(fbuf.decoder_used, "stdlib_riff_float")
+        self.assertEqual(fbuf.sample_rate, 16000)
+        self.assertAlmostEqual(fbuf.duration, 1.0, delta=0.01)
+
+        # 2. Real AIFF, FLAC, M4A (AAC), and CAF round-trips when afconvert or ffmpeg is available
+        dec = available_decoders()
+        self.assertIn(".wav", dec["supported_extensions"])
+        if dec["system_backends"]["afconvert_macos"] or dec["system_backends"]["ffmpeg"]:
+            multi_dir = os.path.join(self.root, "multi_lib")
+            os.makedirs(multi_dir, exist_ok=True)
+
+            clean_buf = load_audio(self.clean_path)
+            aiff_path = save_audio(os.path.join(multi_dir, "clip.aiff"), clean_buf)
+            flac_path = save_audio(os.path.join(multi_dir, "clip.flac"), clean_buf)
+            m4a_path = save_audio(os.path.join(multi_dir, "clip.m4a"), clean_buf)
+            caf_path = save_audio(os.path.join(multi_dir, "clip.caf"), clean_buf)
+
+            for fmt_path, expected_fmt in (
+                (aiff_path, "aiff"),
+                (flac_path, "flac"),
+                (m4a_path, "m4a"),
+                (caf_path, "caf"),
+            ):
+                loaded = load_audio(fmt_path)
+                self.assertEqual(loaded.source_format, expected_fmt)
+                self.assertAlmostEqual(loaded.duration, 3.0, delta=0.15)
+                ins = analyze_audio(fmt_path)
+                self.assertEqual(ins.source_format, expected_fmt)
+
+            # Cosine similarity between WAV and M4A/FLAC encodings of the same voice should be high
+            cmp_flac = compare_audio(self.clean_path, flac_path)
+            self.assertGreater(cmp_flac["embedding_cosine_similarity"], 0.99)
+            cmp_m4a = compare_audio(self.clean_path, m4a_path)
+            self.assertGreater(cmp_m4a["embedding_cosine_similarity"], 0.90)
+
+            # Multi-format AudioVectorIndex scans all 4 non-WAV formats automatically
+            idx = AudioVectorIndex()
+            indexed = idx.add_directory(multi_dir)
+            self.assertEqual(indexed, 4)
+
+            # Format-aware forensics: native M4A bandwidth ceiling is NOT flagged as fake-lossless transcode
+            lossy_buf = _make_fake_lossless_cutoff()
+            lossy_m4a = save_audio(os.path.join(self.root, "native_lossy.m4a"), lossy_buf)
+            lossy_flac = save_audio(os.path.join(self.root, "fake_lossless.flac"), lossy_buf)
+            rep_m4a = audit_audio(lossy_m4a)
+            rep_flac = audit_audio(lossy_flac)
+            self.assertFalse(rep_m4a.suspected_lossy_transcode)
+            self.assertTrue(rep_flac.suspected_lossy_transcode)
+
+            # CLI convert command
+            conv_out = os.path.join(self.root, "converted_back.wav")
+            buf_io = io.StringIO()
+            with contextlib.redirect_stdout(buf_io):
+                rc = cli_main(["convert", m4a_path, "-o", conv_out])
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.exists(conv_out))
 
 
 if __name__ == "__main__":

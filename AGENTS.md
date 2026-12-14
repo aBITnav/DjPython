@@ -1,9 +1,9 @@
-# AGENTS.md — AI Agent Contract for DjPython v2.0
+# AGENTS.md — AI Agent Contract for DjPython v2.1
 
 DjPython is an **AI-first audio processing, understanding, embedding, and forensics** platform designed for direct invocation by coding agents and autonomous pipelines.
 
-## Zero-Dependency Execution
-All core v2.0 commands (`analyze`, `forensics`, `embed`, `compare`, `index`, `search`, `understand`, `process`, `mcp`) run out-of-the-box on Python 3.9+ stdlib with zero mandatory dependencies (and automatically accelerate when `numpy`/`scipy` are installed).
+## Zero-Dependency Multi-Format Execution
+All core commands (`analyze`, `forensics`, `embed`, `compare`, `index`, `search`, `understand`, `process`, `convert`, `formats`, `mcp`) run out-of-the-box on Python 3.9+ stdlib across **WAV (PCM + IEEE float), AIFF, MP3, FLAC, M4A/AAC, OGG, OPUS, CAF, and MP4** (using stdlib + auto-detected `ffmpeg` or macOS `afconvert`, with automatic `numpy`/`scipy` acceleration if installed).
 
 ## Agent-Safe Structured JSON Commands
 - `djpython analyze <file.wav> --agent` → Acoustic insights, loudness (LUFS), pitch F0, key, BPM, VAD segments, quality score.
@@ -24,4 +24,4 @@ Register DjPython in any MCP host (Antigravity, Claude Desktop, Cursor):
   }
 }
 ```
-Exposed tools: `analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`.
+Exposed tools: `analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`, `convert_audio`, `supported_formats`.

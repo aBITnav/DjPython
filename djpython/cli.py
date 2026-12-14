@@ -10,11 +10,12 @@ from typing import Sequence
 from djpython import __version__
 from djpython.ai_providers import understand_audio
 from djpython.dsp import (
+    available_decoders,
     highpass_filter,
-    load_wav,
+    load_audio,
     lowpass_filter,
     normalize_lufs_approx,
-    save_wav,
+    save_audio,
     trim_silence,
 )
 from djpython.embeddings import AudioVectorIndex, compare_audio, embed_audio
@@ -81,13 +82,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_und.add_argument("--provider", choices=("auto", "local", "gemini"), default="auto")
     p_und.add_argument("--model", default="gemini-2.5-flash")
 
-    p_proc = sub.add_parser("process", help="Zero-dependency audio cleanup (EQ, silence trim, LUFS normalize).")
-    p_proc.add_argument("source", help="Input WAV path.")
-    p_proc.add_argument("-o", "--output", required=True, help="Output WAV path.")
+    p_proc = sub.add_parser("process", help="Zero-dependency audio cleanup (EQ, silence trim, LUFS normalize) for any format.")
+    p_proc.add_argument("source", help="Input audio path (WAV, MP3, FLAC, M4A, OGG, AIFF, CAF...).")
+    p_proc.add_argument("-o", "--output", required=True, help="Output audio path (.wav, .m4a, .flac, .mp3, .aiff, .caf...).")
     p_proc.add_argument("--highpass", type=float, default=None, help="High-pass cutoff Hz (e.g. 80).")
     p_proc.add_argument("--lowpass", type=float, default=None, help="Low-pass cutoff Hz (e.g. 8000).")
     p_proc.add_argument("--trim-db", type=float, default=None, help="Trim silence below dBFS (e.g. -40).")
     p_proc.add_argument("--lufs", type=float, default=None, help="Normalize approximate LUFS (e.g. -16).")
+
+    p_conv = sub.add_parser("convert", help="Convert audio between formats (WAV, M4A, FLAC, AIFF, CAF, MP3, OGG, OPUS).")
+    p_conv.add_argument("source", help="Input audio file path.")
+    p_conv.add_argument("-o", "--output", required=True, help="Target output audio file path.")
+
+    p_fmt = sub.add_parser("formats", help="Show supported audio formats and active decoders on this machine.")
+    p_fmt.add_argument("--json", "--agent", action="store_true", dest="as_json", help="Emit JSON.")
 
     sub.add_parser("mcp", help="Run DjPython stdio MCP Server for AI coding agents.")
 
@@ -203,8 +211,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(res, indent=2))
             return 0
 
+        if args.command == "formats":
+            info = available_decoders()
+            if args.as_json:
+                print(json.dumps(info, indent=2))
+            else:
+                print("Supported Extensions:", " ".join(info["supported_extensions"]))
+                print("Native Stdlib:       ", ", ".join(info["native_stdlib"]))
+                print("System Backends:     ", info["system_backends"])
+                print("Python Backends:     ", info["python_backends"])
+            return 0
+
+        if args.command == "convert":
+            buf = load_audio(args.source)
+            out = save_audio(args.output, buf)
+            print(f"Converted {args.source} ({buf.source_format}) -> {out} ({buf.sample_rate} Hz, {buf.duration:.2f}s)")
+            return 0
+
         if args.command == "process":
-            buf = load_wav(args.source)
+            buf = load_audio(args.source)
             samples = list(buf.samples)
             if args.highpass:
                 samples = highpass_filter(samples, buf.sample_rate, args.highpass)
@@ -214,28 +239,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                 samples = trim_silence(samples, buf.sample_rate, threshold_db=args.trim_db)
             if args.lufs is not None:
                 samples = normalize_lufs_approx(samples, target_lufs=args.lufs)
-            out = save_wav(args.output, samples, buf.sample_rate)
-            print(f"Wrote processed WAV to {out} ({buf.sample_rate} Hz, {len(samples)/buf.sample_rate:.2f}s)")
+            out = save_audio(args.output, samples, buf.sample_rate)
+            print(f"Wrote processed audio to {out} ({buf.sample_rate} Hz, {len(samples)/buf.sample_rate:.2f}s)")
             return 0
 
         if args.command == "info":
-            try:
-                mixer = _require_mixer()
-                info = mixer.get_info(args.source).to_dict()
-            except RuntimeError:
-                buf = load_wav(args.source)
-                peak = max((abs(v) for v in buf.samples), default=0.0)
-                rms = (sum(v * v for v in buf.samples) / max(1, len(buf.samples))) ** 0.5
-                info = {
-                    "path": buf.path,
-                    "sample_rate": buf.sample_rate,
-                    "channels": buf.channels,
-                    "num_frames": buf.num_frames,
-                    "duration_seconds": round(buf.duration, 4),
-                    "dtype": f"pcm{buf.sample_width * 8}",
-                    "peak": round(peak, 4),
-                    "rms": round(rms, 4),
-                }
+            buf = load_audio(args.source)
+            peak = max((abs(v) for v in buf.samples), default=0.0)
+            rms = (sum(v * v for v in buf.samples) / max(1, len(buf.samples))) ** 0.5
+            info = {
+                "path": buf.path,
+                "source_format": buf.source_format,
+                "decoder_used": buf.decoder_used,
+                "sample_rate": buf.sample_rate,
+                "channels": buf.channels,
+                "num_frames": buf.num_frames,
+                "duration_seconds": round(buf.duration, 4),
+                "dtype": f"pcm{buf.sample_width * 8}",
+                "peak": round(peak, 4),
+                "rms": round(rms, 4),
+            }
             if args.as_json:
                 print(json.dumps(info, indent=2))
             else:
