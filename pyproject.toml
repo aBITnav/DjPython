@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "djpython"
-version = "0.1.0"
-description = "Vectorized WAV audio mixing, gain, fade, and DSP utility library and CLI."
+version = "2.0.0"
+description = "AI-First Audio Processing, Acoustic Understanding, Embeddings, Vector Search, Audio Forensics & MCP Server."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,11 +13,14 @@ requires-python = ">=3.9"
 authors = [
     { name = "Abhinav Jha", email = "abhinav98jha@gmail.com" },
 ]
-keywords = ["audio", "wav", "dsp", "mixer", "sound", "music"]
+keywords = [
+    "audio", "ai", "audio-forensics", "audio-embeddings", "dsp",
+    "mcp", "gemini", "spectral-analysis", "wav", "mixer", "fingerprinting",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
@@ -26,15 +29,19 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Multimedia :: Sound/Audio",
-    "Topic :: Multimedia :: Sound/Audio :: Mixers",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-dependencies = [
+dependencies = []
+
+[project.optional-dependencies]
+fast = [
     "numpy>=1.21",
     "scipy>=1.7",
 ]
-
-[project.optional-dependencies]
 dev = [
+    "numpy>=1.21",
+    "scipy>=1.7",
     "pytest>=7.0",
 ]
 
@@ -42,7 +49,7 @@ dev = [
 djpython = "djpython.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/aBITnav/DjPython"
+Homepage = "https://abitnav.github.io/DjPython/"
 Repository = "https://github.com/aBITnav/DjPython"
 Issues = "https://github.com/aBITnav/DjPython/issues"
 

@@ -1,0 +1,347 @@
+"""Zero-dependency test suite for DjPython v2.0 AI, DSP, Embeddings, Forensics, MCP & CLI."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import math
+import os
+import random
+import tempfile
+import unittest
+
+import djpython
+from djpython.ai_providers import understand_audio
+from djpython.cli import main as cli_main
+from djpython.dsp import (
+    AudioBuffer,
+    highpass_filter,
+    load_wav,
+    lowpass_filter,
+    normalize_lufs_approx,
+    save_wav,
+    trim_silence,
+    voice_activity_segments,
+)
+from djpython.embeddings import (
+    AudioVectorIndex,
+    compare_audio,
+    cosine_similarity,
+    embed_audio,
+    fingerprint_audio,
+    fingerprint_similarity,
+)
+from djpython.forensics import audit_audio
+from djpython.insights import analyze_audio
+from djpython.mcp_server import handle_rpc_request
+
+
+def _make_clean_voice(sr: int = 16000, duration: float = 3.0, seed: int = 42) -> AudioBuffer:
+    """Synthesize an organic voiced-like harmonic signal with subtle vibrato & steady room floor."""
+    rng = random.Random(seed)
+    n = int(sr * duration)
+    samples = []
+    phase = 0.0
+    for i in range(n):
+        t = i / float(sr)
+        # Organic vibrato (4.5 Hz) around 180 Hz
+        f0 = 180.0 + 4.5 * math.sin(2.0 * math.pi * 4.5 * t)
+        phase += 2.0 * math.pi * f0 / float(sr)
+        # Gentle phrase envelope so audio is clearly active throughout
+        env = 0.65 + 0.35 * math.sin(2.0 * math.pi * 1.2 * t)
+        voice = (
+            0.35 * math.sin(phase)
+            + 0.22 * math.sin(2.0 * phase)
+            + 0.14 * math.sin(3.0 * phase)
+            + 0.08 * math.sin(5.0 * phase)
+            + 0.04 * math.sin(9.0 * phase)
+        ) * env
+        # Steady low room ambience (~ -50 dB)
+        noise = rng.uniform(-0.0025, 0.0025)
+        samples.append(max(-0.95, min(0.95, voice + noise)))
+    return AudioBuffer(samples=samples, sample_rate=sr, channels=1)
+
+
+def _make_broadband_noise(sr: int = 16000, duration: float = 2.0, seed: int = 99) -> AudioBuffer:
+    rng = random.Random(seed)
+    n = int(sr * duration)
+    samples = [rng.uniform(-0.25, 0.25) for _ in range(n)]
+    return AudioBuffer(samples=samples, sample_rate=sr, channels=1)
+
+
+def _make_spliced_audio(sr: int = 16000, duration: float = 3.0, splice_at: float = 1.5) -> AudioBuffer:
+    """Clean quiet studio floor before splice_at, sudden loud +24 dB room hiss after splice_at."""
+    rng = random.Random(7)
+    n = int(sr * duration)
+    split = int(sr * splice_at)
+    samples = []
+    for i in range(n):
+        t = i / float(sr)
+        # Sparse syllables so quiet 20th-percentile noise floor is clearly exposed
+        gate = 1.0 if (int(t * 2) % 2 == 0 and (t % 0.5) < 0.2) else 0.0
+        tone = 0.28 * math.sin(2.0 * math.pi * 210.0 * t) * gate
+        floor = 0.0008 if i < split else 0.035  # +32 dB noise-floor jump!
+        noise = rng.uniform(-floor, floor)
+        samples.append(max(-0.95, min(0.95, tone + noise)))
+    return AudioBuffer(samples=samples, sample_rate=sr, channels=1)
+
+
+def _make_fake_lossless_cutoff(sr: int = 44100, duration: float = 2.0) -> AudioBuffer:
+    """44.1 kHz WAV whose spectral energy is brick-walled strictly below 4 kHz (simulating low-bitrate MP3 transcode)."""
+    n = int(sr * duration)
+    freqs = [220.0, 440.0, 880.0, 1320.0, 1760.0, 2400.0, 3100.0]
+    samples = []
+    for i in range(n):
+        t = i / float(sr)
+        val = sum(0.08 * math.sin(2.0 * math.pi * f * t) for f in freqs)
+        samples.append(val)
+    return AudioBuffer(samples=samples, sample_rate=sr, channels=1)
+
+
+def _make_tampered_synthetic_enf(sr: int = 16000, duration: float = 4.0) -> AudioBuffer:
+    """Audio with digital zero-runs, hard clipping, and a broken 60 Hz ENF mains-hum grid."""
+    rng = random.Random(123)
+    n = int(sr * duration)
+    samples = []
+    for i in range(n):
+        t = i / float(sr)
+        # 60 Hz mains hum present in seconds 0..2, abruptly gone in 2..4
+        hum = 0.04 * math.sin(2.0 * math.pi * 60.0 * t) if t < 2.0 else 0.0
+        # Pure robotic monotone (zero pitch jitter) + tiny noise
+        tone = 0.45 * math.sin(2.0 * math.pi * 220.0 * t)
+        val = tone + hum + rng.uniform(-0.001, 0.001)
+        # Inject hard clipping burst at 0.5s..0.55s
+        if 0.5 <= t <= 0.55:
+            val = 1.0 if math.sin(2.0 * math.pi * 220.0 * t) >= 0 else -1.0
+        samples.append(max(-1.0, min(1.0, val)))
+
+    # Inject multiple exact digital zero-runs (e.g. 200 samples each)
+    for offset in (int(sr * 1.0), int(sr * 2.5), int(sr * 3.2)):
+        for j in range(offset, min(n, offset + 200)):
+            samples[j] = 0.0
+
+    return AudioBuffer(samples=samples, sample_rate=sr, channels=1)
+
+
+class TestDjPythonV2(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.root = self.tmpdir.name
+
+        self.clean_path = os.path.join(self.root, "clean.wav")
+        self.clean_copy_path = os.path.join(self.root, "clean_copy.wav")
+        self.noise_path = os.path.join(self.root, "noise.wav")
+        self.spliced_path = os.path.join(self.root, "spliced.wav")
+        self.lossy_path = os.path.join(self.root, "lossy_44k.wav")
+        self.tampered_path = os.path.join(self.root, "tampered.wav")
+
+        save_wav(self.clean_path, _make_clean_voice(seed=42))
+        save_wav(self.clean_copy_path, _make_clean_voice(seed=43))
+        save_wav(self.noise_path, _make_broadband_noise())
+        save_wav(self.spliced_path, _make_spliced_audio())
+        save_wav(self.lossy_path, _make_fake_lossless_cutoff())
+        save_wav(self.tampered_path, _make_tampered_synthetic_enf())
+
+    def tearDown(self) -> None:
+        self.tmpdir.cleanup()
+
+    def test_version_and_exports(self) -> None:
+        self.assertEqual(djpython.__version__, "2.0.0")
+        self.assertTrue(callable(djpython.analyze_audio))
+        self.assertTrue(callable(djpython.audit_audio))
+        self.assertTrue(callable(djpython.embed_audio))
+        self.assertTrue(callable(djpython.understand_audio))
+
+    def test_dsp_roundtrip_and_cleanup(self) -> None:
+        buf = load_wav(self.clean_path)
+        self.assertEqual(buf.sample_rate, 16000)
+        self.assertAlmostEqual(buf.duration, 3.0, delta=0.02)
+
+        hp = highpass_filter(buf.samples, buf.sample_rate, cutoff_hz=80.0)
+        lp = lowpass_filter(hp, buf.sample_rate, cutoff_hz=6000.0)
+        norm = normalize_lufs_approx(lp, target_lufs=-16.0)
+        self.assertEqual(len(norm), len(buf.samples))
+
+        # Test silence trimming with padded silence
+        padded = [0.0] * 4000 + buf.samples[:8000] + [0.0] * 4000
+        trimmed = trim_silence(padded, buf.sample_rate, threshold_db=-40.0)
+        self.assertLess(len(trimmed), len(padded))
+        self.assertGreater(len(trimmed), 6000)
+
+        segs = voice_activity_segments(padded, buf.sample_rate, threshold_db=-35.0)
+        self.assertGreaterEqual(len(segs), 1)
+
+    def test_audio_insights(self) -> None:
+        ins = analyze_audio(self.clean_path)
+        self.assertGreater(ins.duration_seconds, 2.9)
+        self.assertGreater(ins.dominant_pitch_hz, 140.0)
+        self.assertLess(ins.dominant_pitch_hz, 230.0)
+        self.assertGreaterEqual(ins.quality_score, 50)
+        self.assertLessEqual(ins.quality_score, 100)
+        self.assertTrue(len(ins.key_insights) >= 2)
+        d = ins.to_dict()
+        self.assertIn("loudness_lufs_approx", d)
+        self.assertIn("estimated_key", d)
+
+    def test_embeddings_similarity_index_and_fingerprints(self) -> None:
+        emb_a = embed_audio(self.clean_path)
+        emb_b = embed_audio(self.clean_copy_path)
+        emb_n = embed_audio(self.noise_path)
+
+        self.assertEqual(emb_a.dimension, 128)
+        self.assertEqual(len(emb_a.vector), 128)
+        norm_a = math.sqrt(sum(v * v for v in emb_a.vector))
+        self.assertAlmostEqual(norm_a, 1.0, places=4)
+
+        sim_same = cosine_similarity(emb_a.vector, emb_b.vector)
+        sim_diff = cosine_similarity(emb_a.vector, emb_n.vector)
+        self.assertGreater(sim_same, 0.90)
+        self.assertGreater(sim_same, sim_diff + 0.15)
+
+        cmp_res = compare_audio(self.clean_path, self.clean_copy_path)
+        self.assertGreater(cmp_res["embedding_cosine_similarity"], 0.90)
+        self.assertIn("relationship", cmp_res)
+
+        fp_a = fingerprint_audio(self.clean_path)
+        fp_b = fingerprint_audio(self.clean_copy_path)
+        self.assertGreater(len(fp_a), 5)
+        self.assertGreater(fingerprint_similarity(fp_a, fp_b), 0.15)
+
+        # Persistent JSON vector index
+        idx = AudioVectorIndex()
+        idx.add(self.clean_copy_path, metadata={"tag": "voice"})
+        idx.add(self.noise_path, metadata={"tag": "noise"})
+        idx_path = os.path.join(self.root, "audio_index.json")
+        idx.save(idx_path)
+
+        reloaded = AudioVectorIndex.load(idx_path)
+        hits = reloaded.search(self.clean_path, top_k=2)
+        self.assertEqual(len(hits), 2)
+        self.assertEqual(hits[0]["path"], self.clean_copy_path)
+        self.assertGreater(hits[0]["similarity"], hits[1]["similarity"])
+
+    def test_forensics_clean_vs_spliced_lossy_tampered(self) -> None:
+        clean_rep = audit_audio(self.clean_path)
+        self.assertGreaterEqual(clean_rep.authenticity_score, 75)
+        self.assertEqual(clean_rep.risk_level, "LOW")
+
+        # Pillar 1: Splice / noise-floor jump near 1.5s
+        splice_rep = audit_audio(self.spliced_path)
+        self.assertTrue(
+            any(abs(ts - 1.5) <= 0.45 for ts in splice_rep.splice_timestamps_s),
+            f"Expected splice near 1.5s, got {splice_rep.splice_timestamps_s}",
+        )
+        self.assertLess(splice_rep.authenticity_score, clean_rep.authenticity_score)
+
+        # Pillar 2: Lossy codec brick-wall cutoff on 44.1 kHz WAV
+        lossy_rep = audit_audio(self.lossy_path)
+        self.assertTrue(lossy_rep.suspected_lossy_transcode)
+        self.assertLess(lossy_rep.estimated_bandwidth_hz, 6000.0)
+
+        # Pillars 3, 4, 5: Digital zero-runs, hard clipping & broken 60 Hz ENF hum
+        tampered_rep = audit_audio(self.tampered_path)
+        self.assertGreater(tampered_rep.integrity_metrics["digital_zero_runs"], 0)
+        self.assertGreater(tampered_rep.integrity_metrics["clipped_samples"], 0)
+        self.assertIn(tampered_rep.risk_level, ("MODERATE", "HIGH"))
+        self.assertLess(tampered_rep.authenticity_score, 75)
+        md = tampered_rep.to_markdown()
+        self.assertIn("DjPython Audio Forensics Report", md)
+
+    def test_understand_audio_offline_local(self) -> None:
+        res = understand_audio(self.clean_path, provider="local")
+        self.assertEqual(res["ai_understanding"]["provider"], "local_acoustic")
+        self.assertIn("acoustic_insights", res)
+        self.assertIn("forensics", res)
+        self.assertIn("executive_summary", res["ai_understanding"])
+
+    def test_mcp_server_rpc_protocol(self) -> None:
+        init_resp = handle_rpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        self.assertIsNotNone(init_resp)
+        assert init_resp is not None
+        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "djpython-mcp")
+
+        list_resp = handle_rpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        assert list_resp is not None
+        tool_names = {t["name"] for t in list_resp["result"]["tools"]}
+        self.assertEqual(
+            tool_names,
+            {
+                "analyze_audio",
+                "forensics_audit",
+                "embed_audio",
+                "compare_audio",
+                "search_audio_index",
+                "understand_audio",
+                "process_audio",
+            },
+        )
+
+        call_resp = handle_rpc_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "forensics_audit", "arguments": {"path": self.spliced_path}},
+            }
+        )
+        assert call_resp is not None
+        self.assertFalse(call_resp["result"]["isError"])
+        payload = json.loads(call_resp["result"]["content"][0]["text"])
+        self.assertIn("authenticity_score", payload)
+        self.assertIn("splice_timestamps_s", payload)
+
+    def test_cli_end_to_end(self) -> None:
+        def _run_cli(argv: list[str]) -> tuple[int, str]:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cli_main(argv)
+            return rc, buf.getvalue()
+
+        rc, out = _run_cli(["analyze", self.clean_path, "--agent"])
+        self.assertEqual(rc, 0)
+        self.assertIn("loudness_lufs_approx", json.loads(out))
+
+        rc, out = _run_cli(["forensics", self.spliced_path, "--agent"])
+        self.assertEqual(rc, 0)
+        self.assertIn("authenticity_score", json.loads(out))
+
+        rc, out = _run_cli(["forensics", self.spliced_path, "--markdown"])
+        self.assertEqual(rc, 0)
+        self.assertIn("# DjPython Audio Forensics Report", out)
+
+        rc, out = _run_cli(["embed", self.clean_path])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["dimension"], 128)
+
+        rc, out = _run_cli(["compare", self.clean_path, self.clean_copy_path, "--agent"])
+        self.assertEqual(rc, 0)
+        self.assertGreater(json.loads(out)["embedding_cosine_similarity"], 0.90)
+
+        idx_file = os.path.join(self.root, "cli_index.json")
+        rc, _ = _run_cli(["index", self.root, "-o", idx_file])
+        self.assertEqual(rc, 0)
+        self.assertTrue(os.path.exists(idx_file))
+
+        rc, out = _run_cli(["search", idx_file, self.clean_path, "-k", "3", "--agent"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(json.loads(out)["matches"]), 3)
+
+        rc, out = _run_cli(["understand", self.clean_path, "--provider", "local"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["ai_understanding"]["provider"], "local_acoustic")
+
+        cleaned_out = os.path.join(self.root, "cleaned.wav")
+        rc, _ = _run_cli(
+            ["process", self.clean_path, "-o", cleaned_out, "--highpass", "80", "--lufs", "-16"]
+        )
+        self.assertEqual(rc, 0)
+        self.assertTrue(os.path.exists(cleaned_out))
+
+        rc, out = _run_cli(["info", self.clean_path, "--json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["sample_rate"], 16000)
+
+
+if __name__ == "__main__":
+    unittest.main()

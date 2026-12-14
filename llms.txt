@@ -1,0 +1,11 @@
+# DjPython v2.0 — AI-First Audio Processing, Understanding, Embeddings & Forensics
+> Repo: https://github.com/aBITnav/DjPython
+> Interactive WebAudio Forensics & Spectrogram Studio: https://abitnav.github.io/DjPython/
+
+## Core Capabilities
+- Acoustic Insights (`djpython.insights.analyze_audio`): LUFS loudness, RMS/Peak/Crest, spectral centroid/rolloff/bandwidth/flatness, pitch F0, musical key, BPM, VAD segmentation, content classification, quality score.
+- Audio Embeddings & Search (`djpython.embeddings`): 128-dim L2-normalized Mel+MFCC+Delta+Chroma+Spectral vectors, persistent JSON `AudioVectorIndex` cosine k-NN search, Shazam-style constellation landmark fingerprinting.
+- 5-Pillar Audio Forensics (`djpython.forensics.audit_audio`): Noise-floor splice detection with timestamps, high-frequency lossy brick-wall cutoff detection, digital zero-run & synthetic prosody probes, 50/60 Hz ENF mains-hum continuity, clipping & DC offset audit.
+- AI Understanding (`djpython.ai_providers.understand_audio`): Native Google Gemini multimodal audio REST adapter (`GEMINI_API_KEY`) with deterministic offline fallback.
+- Native Stdio MCP Server (`djpython mcp`): 7 agent-ready JSON-RPC 2.0 tools.
+- Vectorized Audio Mixing (`djpython.mixer`): Multi-track mixing, resampling, gain/dB scaling, and fade envelopes.

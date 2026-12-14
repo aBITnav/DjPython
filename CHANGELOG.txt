@@ -1,14 +1,14 @@
-Change Log
-==========
-
-0.1.0 (2026-12-13)
+2.0.0 (2026-12-13)
 ------------------
-- Replaced broken Python loops and int16 overflow bugs with vectorized float32 NumPy/SciPy DSP in `djpython.mixer`.
-- Fixed import-time `SyntaxError`, `TabError`, and `NameError` bugs in `djpython`.
-- Added automatic resampling for mismatched sample rates, stereo/mono channel alignment, peak normalization, safe clipping, multi-track mixing, fade-in/fade-out envelopes, and WAV inspection (`get_info`).
-- Added the `djpython` CLI (`mix`, `gain`/`loud`, `fade`, `info`).
-- Migrated packaging to `pyproject.toml`, added automated pytest test suite, and added GitHub Actions CI.
+- Transformed DjPython into an AI-First Audio Processing, Understanding, Embedding & Forensics platform.
+- Added zero-dependency pure-Python DSP engine (`djpython.dsp`) with automatic NumPy acceleration: Radix-2 FFT/STFT, 26-band Mel filterbanks, MFCCs, Chroma, F0 pitch, BPM, energy VAD, silence trim, high-pass/low-pass EQ, and LUFS normalization.
+- Added Acoustic Insights engine (`djpython.insights.analyze_audio`) with speech/music profiling, key/tempo detection, quality score, and actionable natural-language insights.
+- Added 128-dim L2-normalized Audio Embeddings, persistent cosine `AudioVectorIndex`, and Shazam-style Constellation Landmark Fingerprinting (`djpython.embeddings`).
+- Added 5-Pillar Audio Forensics engine (`djpython.forensics.audit_audio`): splice noise-floor discontinuity detector, lossy codec brick-wall cutoff detector, synthetic/digital zero-run probes, 50/60 Hz ENF mains-hum continuity probe, and clipping/DC audit.
+- Added native Gemini multimodal audio understanding (`djpython.ai_providers.understand_audio`) with offline fallback.
+- Added zero-dependency stdio MCP Server (`djpython mcp`) exposing 7 tools for AI coding agents, plus `AGENTS.md` and `llms.txt`.
+- Added interactive client-side WebAudio Forensics & Spectrogram Studio (`docs/index.html`) hosted on GitHub Pages.
 
-0.0.1 (2020-08-04)
-------------------
-- First Release
+0.1.0
+-----
+- Initial vectorized NumPy/SciPy WAV mixer, gain, fade, and CLI release.

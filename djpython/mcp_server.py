@@ -1,0 +1,217 @@
+"""Zero-Dependency Stdio MCP (Model Context Protocol) Server for DjPython.
+
+Exposes DjPython's audio processing, acoustic insights, embeddings, vector
+search, fingerprinting, audio forensics, and AI understanding tools directly to
+AI coding agents (Antigravity, Claude Desktop, Cursor, Gemini CLI) over JSON-RPC 2.0.
+
+Usage:
+    djpython mcp
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from typing import Any, Dict, List
+
+from djpython.ai_providers import understand_audio
+from djpython.dsp import (
+    highpass_filter,
+    load_wav,
+    lowpass_filter,
+    normalize_lufs_approx,
+    save_wav,
+    trim_silence,
+)
+from djpython.embeddings import AudioVectorIndex, compare_audio, embed_audio
+from djpython.forensics import audit_audio
+from djpython.insights import analyze_audio
+
+PROTOCOL_VERSION = "2024-11-05"
+
+TOOLS: List[Dict[str, Any]] = [
+    {
+        "name": "analyze_audio",
+        "description": "Extract rich acoustic insights (LUFS loudness, pitch F0, key, BPM, spectral centroid/flatness, VAD segments, quality score & plain-English summary) from a WAV file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Path to WAV file."}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "forensics_audit",
+        "description": "Run 5-pillar audio forensics & authenticity audit (splice/noise-floor discontinuities, lossy codec brick-wall cutoff, digital zero-runs/synthetic artifacts, 50/60 Hz ENF hum continuity, clipping/DC bias).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Path to WAV file."}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "embed_audio",
+        "description": "Generate a 128-dim L2-normalized acoustic embedding vector (Mel+MFCC+Delta+Chroma+Spectral) for semantic/acoustic similarity search.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Path to WAV file."}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "compare_audio",
+        "description": "Compare two WAV files via 128-dim embedding cosine similarity and Shazam-style spectral landmark fingerprinting.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path_a": {"type": "string"},
+                "path_b": {"type": "string"},
+            },
+            "required": ["path_a", "path_b"],
+        },
+    },
+    {
+        "name": "search_audio_index",
+        "description": "Search a saved DjPython AudioVectorIndex JSON file for top-K acoustically similar WAV files.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "index_path": {"type": "string"},
+                "query_path": {"type": "string"},
+                "top_k": {"type": "integer", "default": 5},
+            },
+            "required": ["index_path", "query_path"],
+        },
+    },
+    {
+        "name": "understand_audio",
+        "description": "AI-first full audio understanding combining acoustic insights, forensic audit, and Gemini multimodal LLM analysis (when GEMINI_API_KEY is set).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "prompt": {"type": "string"},
+                "provider": {"type": "string", "enum": ["auto", "local", "gemini"], "default": "auto"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "process_audio",
+        "description": "Clean and process a WAV file with optional high-pass rumble removal, low-pass filter, silence trimming, and LUFS loudness normalization.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string"},
+                "output": {"type": "string"},
+                "highpass_hz": {"type": "number"},
+                "lowpass_hz": {"type": "number"},
+                "trim_silence_db": {"type": "number"},
+                "target_lufs": {"type": "number"},
+            },
+            "required": ["source", "output"],
+        },
+    },
+]
+
+
+def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    """Execute a DjPython MCP tool and return a JSON-serializable payload."""
+    if name == "analyze_audio":
+        return analyze_audio(args["path"]).to_dict()
+    if name == "forensics_audit":
+        return audit_audio(args["path"]).to_dict()
+    if name == "embed_audio":
+        return embed_audio(args["path"]).to_dict()
+    if name == "compare_audio":
+        return compare_audio(args["path_a"], args["path_b"])
+    if name == "search_audio_index":
+        idx = AudioVectorIndex.load(args["index_path"])
+        return {"matches": idx.search(args["query_path"], top_k=int(args.get("top_k", 5)))}
+    if name == "understand_audio":
+        return understand_audio(
+            args["path"],
+            prompt=args.get("prompt"),
+            provider=args.get("provider", "auto"),
+        )
+    if name == "process_audio":
+        buf = load_wav(args["source"])
+        samples = list(buf.samples)
+        if args.get("highpass_hz"):
+            samples = highpass_filter(samples, buf.sample_rate, float(args["highpass_hz"]))
+        if args.get("lowpass_hz"):
+            samples = lowpass_filter(samples, buf.sample_rate, float(args["lowpass_hz"]))
+        if args.get("trim_silence_db") is not None:
+            samples = trim_silence(samples, buf.sample_rate, threshold_db=float(args["trim_silence_db"]))
+        if args.get("target_lufs") is not None:
+            samples = normalize_lufs_approx(samples, target_lufs=float(args["target_lufs"]))
+        out_path = save_wav(args["output"], samples, buf.sample_rate)
+        return {"output": out_path, "sample_rate": buf.sample_rate, "frames": len(samples)}
+    raise ValueError(f"Unknown MCP tool: {name}")
+
+
+def handle_rpc_request(req: Dict[str, Any]) -> Dict[str, Any] | None:
+    """Process a single JSON-RPC 2.0 MCP message and return response dict (or None for notifications)."""
+    method = req.get("method", "")
+    req_id = req.get("id")
+    params = req.get("params") or {}
+
+    if method == "notifications/initialized":
+        return None
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "djpython-mcp", "version": "2.0.0"},
+            },
+        }
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+    if method == "tools/call":
+        tool_name = params.get("name", "")
+        tool_args = params.get("arguments") or {}
+        try:
+            data = dispatch_tool(tool_name, tool_args)
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps(data, indent=2)}],
+                    "isError": False,
+                },
+            }
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps({"error": str(exc)})}],
+                    "isError": True,
+                },
+            }
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method not found: {method}"},
+    }
+
+
+def serve_stdio() -> int:
+    """Run blocking line-delimited JSON-RPC 2.0 MCP server on stdin/stdout."""
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            resp = handle_rpc_request(req)
+            if resp is not None:
+                sys.stdout.write(json.dumps(resp) + "\n")
+                sys.stdout.flush()
+        except Exception as exc:
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
+            sys.stdout.write(json.dumps(err) + "\n")
+            sys.stdout.flush()
+    return 0

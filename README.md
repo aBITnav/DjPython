@@ -1,126 +1,135 @@
-# DjPython
+# DjPython v2.0 — AI-First Audio Processing, Understanding, Embeddings & Forensics
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://abitnav.github.io/DjPython/">
+    <img src="https://img.shields.io/badge/Launch%20Live%20Forensics%20Studio-GitHub%20Pages-58c4dd?style=for-the-badge&logo=githubpages&logoColor=050810" alt="Launch Live Forensics Studio" />
+  </a>
+  <img src="https://img.shields.io/badge/Audio%20Forensics-5--Pillar%20Audit-fc6255?style=for-the-badge" alt="5-Pillar Forensics" />
+  <img src="https://img.shields.io/badge/Embeddings-128--Dim%20%2B%20Vector%20Search-f0c419?style=for-the-badge" alt="Audio Embeddings" />
+  <img src="https://img.shields.io/badge/Agent--Ready-MCP%20Server%20%2B%20Gemini%20Audio-b388eb?style=for-the-badge" alt="MCP + Gemini Audio" />
+</p>
 
-**DjPython** is a lightweight, vectorized Python library and CLI for WAV audio mixing, volume/gain scaling, fade envelopes, resampling, and audio inspection — powered by NumPy and SciPy.
+> **Live Browser Audio Forensics & Spectrogram Studio:** **[https://abitnav.github.io/DjPython/](https://abitnav.github.io/DjPython/)**
+>
+> **DjPython v2.0** is an **AI-first, zero-dependency-capable Python library, CLI, and native MCP Server** built to be the go-to toolkit for **audio processing, acoustic insights, semantic audio embeddings & search, constellation fingerprinting, and 5-pillar audio forensics** — with optional NumPy/SciPy acceleration and native **Google Gemini multimodal audio understanding**.
 
-## Features
+---
 
-- **Vectorized `float32` DSP**: Fast NumPy processing with safe peak normalization and `[-1.0, 1.0]` clipping so 16-bit PCM output never overflows or wraps around.
-- **Multi-track & Dual-track Mixing**: Mix two WAV tracks with `mix()` or N tracks with `mix_tracks()`, with per-track weights and playback speed (`freq`) scaling.
-- **Automatic Compatibility Handling**:
-  - Resamples inputs with mismatched sample rates via SciPy polyphase filtering (`resample_poly`).
-  - Aligns mono and stereo/multi-channel layouts automatically.
-  - Supports both zero-padding (`length_mode="pad"`) and trimming (`length_mode="truncate"`) when track durations differ.
-- **Gain & Loudness Control**: Adjust volume via linear multiplier (`amp`) or decibels (`db`) with optional peak normalization.
-- **Fade Envelopes**: Apply `linear`, `cosine`, or `exponential` fade-in and fade-out curves.
-- **Audio Inspection**: Query sample rate, channel count, frame count, duration, sample dtype, peak level, and RMS level via `get_info()` or `djpython info`.
-- **Command-Line Interface**: Installed as `djpython` (and runnable via `python -m djpython`).
+## Architecture Overview
 
-## Installation
-
-Requires Python 3.9+.
-
-```bash
-pip install .
+```mermaid
+flowchart LR
+    A["Raw Audio (WAV / PCM)"] --> B["djpython.dsp<br/>FFT/STFT · Mel · MFCC · Chroma<br/>VAD · EQ · LUFS · BPM"]
+    B --> C["djpython.insights<br/>Key · Pitch F0 · Quality Score<br/>Speech/Music Executive Insights"]
+    B --> D["djpython.embeddings<br/>128-Dim L2 Embeddings<br/>Cosine k-NN Index & Fingerprints"]
+    B --> E["djpython.forensics<br/>Splice · Codec Cutoff · Zero-Runs<br/>50/60 Hz ENF Hum · Clipping"]
+    C & E --> F["djpython.ai_providers<br/>Gemini Audio LLM + Offline Fallback"]
+    C & D & E & F --> G["CLI (--agent JSON) · Stdio MCP Server · WebAudio Studio"]
 ```
 
-For local development with tests:
+---
+
+## Core Capabilities
+
+### 1. 🔎 5-Pillar Audio Forensics & Authenticity (`djpython.forensics`)
+Explainable signal-processing probes that output a transparent **0–100 Authenticity Score**, **Risk Level (`LOW`/`MODERATE`/`HIGH`)**, and **timestamped evidence**:
+- **Splice & Cut-and-Paste Detection:** Sliding-window quiet-percentile noise-floor tracker catching sudden background discontinuities (`> 8 dB` & `z ≥ 2.8σ`) with exact timestamps.
+- **Lossy Re-Encoding / Fake-Lossless Cutoff Detector:** Detects sharp high-frequency Nyquist brick-wall cliffs (e.g., MP3 128k / neural vocoders saved inside 44.1/48 kHz WAV containers).
+- **Synthetic / Deepfake Artifact Probes:** Flags exact digital zero-padding stretches (real mics retain thermal noise) and hyper-uniform robotic zero-jitter pitch tones.
+- **50 Hz / 60 Hz ENF (Electric Network Frequency) Mains-Hum Continuity:** Narrowband Goertzel DFT checking power-grid hum presence and continuity across sequential windows to spot hidden edits.
+- **Signal Integrity Audit:** Hard digital clipping (`±1.0` full scale) counter and DC offset bias detector.
+
+### 2. 🧠 Audio Understanding & Acoustic Insights (`djpython.insights` & `djpython.ai_providers`)
+- **Offline Acoustic Intelligence (`analyze_audio`):** Integrated approximate LUFS loudness, RMS/Peak/Crest factor, dynamic range classification, spectral centroid/rolloff/bandwidth/flatness, pitch $F_0$ & jitter, Krumhansl–Schmuckler musical key estimation, onset BPM tempo, energy VAD active speech/music segmentation, 0–100 acoustic quality grade, and plain-English insights.
+- **Multimodal AI Understanding (`understand_audio`):** Automatically enriches acoustic & forensic outputs with **Google Gemini Audio (`gemini-2.5-flash`)** transcripts, speaker emotion, acoustic events, and action items whenever `GEMINI_API_KEY` is set—falling back cleanly to offline intelligence with zero crash!
+
+### 3. 🧬 Audio Embeddings, Vector Search & Fingerprinting (`djpython.embeddings`)
+- **128-Dim L2-Normalized Acoustic Embeddings (`embed_audio`):** Pools 52 Mel mean/std + 26 MFCC + 26 Delta-MFCC + 12 Chroma + 12 prosodic/spectral descriptors into a deterministic unit vector.
+- **Persistent Vector Search (`AudioVectorIndex`):** Index entire directories of WAV files into JSON and query top-$K$ acoustically similar matches via cosine similarity.
+- **Shazam-Style Constellation Fingerprinting (`fingerprint_audio`):** Extracts `(f1_bin, f2_bin, dt)` spectral peak landmarks for exact duplicate & excerpt matching.
+
+### 4. 🎛 Audio Processing & Vectorized Mixing (`djpython.dsp` & `djpython.mixer`)
+- Zero-dependency cleanup pipeline (`djpython process`): RC high-pass rumble removal, low-pass filter, silence trimming (`--trim-db`), and approximate LUFS loudness normalization (`--lufs`).
+- Full backward-compatible NumPy/SciPy multi-track mixing (`mix`, `mix_tracks`, `gain`/`loud`, `fade`, `resample_audio`, `get_info`).
+
+### 5. 🤖 Native Stdio MCP Server (`djpython mcp`)
+Plug DjPython straight into **Antigravity, Claude Desktop, or Cursor** (`AGENTS.md` + `llms.txt` included):
+```json
+{
+  "mcpServers": {
+    "djpython": {
+      "command": "python3",
+      "args": ["-m", "djpython", "mcp"]
+    }
+  }
+}
+```
+Exposes 7 agent tools: `analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`.
+
+---
+
+## Quick Start (Zero Mandatory Dependencies!)
 
 ```bash
-pip install -e ".[dev]"
+# Pure Python 3.9+ works immediately for all v2.0 AI, Embedding, Forensics & MCP tools:
+pip install -e .
+
+# Optional NumPy/SciPy acceleration + multi-track polyphase mixer:
+pip install -e ".[fast]"
 ```
 
-## Python API Examples
+### CLI Examples
 
-### Mix two WAV files
+```bash
+# 1. Extract acoustic insights, loudness, pitch, key, BPM & quality score
+djpython analyze recording.wav
+djpython analyze recording.wav --agent
+
+# 2. Run 5-pillar audio forensics audit (Markdown or agent JSON)
+djpython forensics suspect_clip.wav --markdown
+djpython forensics suspect_clip.wav --agent
+
+# 3. Generate 128-dim audio embedding & build a searchable vector index
+djpython embed track.wav
+djpython index ./audio_library -o library.index.json
+djpython search library.index.json query.wav -k 5
+
+# 4. Compare two audio files (embedding cosine + Shazam-style fingerprint)
+djpython compare original.wav edited.wav
+
+# 5. AI-first multimodal audio understanding (uses GEMINI_API_KEY if set, else offline)
+djpython understand meeting.wav --provider auto
+
+# 6. Zero-dependency audio cleanup (high-pass + silence trim + -16 LUFS normalize)
+djpython process raw.wav -o clean.wav --highpass 80 --trim-db -40 --lufs -16
+
+# 7. Launch native stdio MCP server for AI agents
+djpython mcp
+```
+
+### Python API Example
 
 ```python
 import djpython
 
-# Mix track1 and track2 (secondary track at 70% gain, 0.5s fade-in/out)
-sr, audio = djpython.mix(
-    "track1.wav",
-    "track2.wav",
-    dest="remix.wav",
-    amp=0.7,
-    freq=1.0,
-    fade_in=0.5,
-    fade_out=1.0,
-)
-```
+insights = djpython.analyze_audio("interview.wav")
+print(insights.content_type, insights.loudness_lufs_approx, insights.key_insights)
 
-### Mix three or more WAV files
+forensics = djpython.audit_audio("interview.wav")
+print(forensics.authenticity_score, forensics.risk_level, forensics.splice_timestamps_s)
 
-```python
-from djpython import mix_tracks
-
-sr, audio = mix_tracks(
-    ["drums.wav", "bass.wav", "vocals.wav"],
-    dest="master.wav",
-    weights=[0.9, 0.8, 1.0],
-    length_mode="pad",
-)
-```
-
-### Adjust volume (linear or dB)
-
-```python
-from djpython import gain, loud
-
-# Linear gain (backward-compatible loud() helper)
-loud("input.wav", amp=1.5, dest="louder.wav")
-
-# Decibel gain with peak normalization
-gain("input.wav", dest="boosted.wav", db=6.0, normalize=True)
-```
-
-### Apply fade-in and fade-out
-
-```python
-from djpython import fade
-
-fade("input.wav", dest="smooth.wav", fade_in=1.5, fade_out=2.0, curve="cosine")
-```
-
-### Inspect WAV metadata and levels
-
-```python
-from djpython import get_info
-
-info = get_info("remix.wav")
-print(f"{info.sample_rate} Hz, {info.channels} ch, {info.duration_seconds:.2f}s, peak={info.peak:.3f}")
-```
-
-## CLI Usage
-
-```bash
-# Mix two or more WAV files
-djpython mix track1.wav track2.wav -o remix.wav --amp 0.8 --fade-in 0.5 --fade-out 1.0
-
-# Mix three tracks with explicit weights and truncate to shortest duration
-djpython mix a.wav b.wav c.wav -o trio.wav --weights 1.0 0.7 0.5 --mode truncate
-
-# Adjust gain (either `gain` or `loud` subcommand)
-djpython gain input.wav -o louder.wav --db 3.5
-djpython loud input.wav -o quieter.wav --amp 0.5
-
-# Apply fade-in / fade-out
-djpython fade input.wav -o faded.wav --fade-in 1.0 --fade-out 1.5 --curve cosine
-
-# Inspect WAV file metadata (human-readable or JSON)
-djpython info remix.wav
-djpython info remix.wav --json
+emb = djpython.embed_audio("interview.wav")  # 128-dim L2-normalized vector
+index = djpython.AudioVectorIndex()
+index.add("interview.wav")
+print(index.search("query.wav", top_k=3))
 ```
 
 ## Running Tests
 
-Tests synthesize sine-wave WAV fixtures programmatically in temporary directories (no external audio assets required):
-
 ```bash
-pytest -v
+python3 -m unittest discover -s tests -v
 ```
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT © 2026 [Abhinav Jha (`aBITnav`)](https://github.com/aBITnav)

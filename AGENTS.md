@@ -1,0 +1,27 @@
+# AGENTS.md — AI Agent Contract for DjPython v2.0
+
+DjPython is an **AI-first audio processing, understanding, embedding, and forensics** platform designed for direct invocation by coding agents and autonomous pipelines.
+
+## Zero-Dependency Execution
+All core v2.0 commands (`analyze`, `forensics`, `embed`, `compare`, `index`, `search`, `understand`, `process`, `mcp`) run out-of-the-box on Python 3.9+ stdlib with zero mandatory dependencies (and automatically accelerate when `numpy`/`scipy` are installed).
+
+## Agent-Safe Structured JSON Commands
+- `djpython analyze <file.wav> --agent` → Acoustic insights, loudness (LUFS), pitch F0, key, BPM, VAD segments, quality score.
+- `djpython forensics <file.wav> --agent` → 5-pillar authenticity audit (splice timestamps, codec cutoff, digital zero-runs, 50/60 Hz ENF hum continuity, clipping/DC bias, 0–100 score).
+- `djpython embed <file.wav>` → 128-dim L2-normalized Mel+MFCC+Delta+Chroma+Spectral embedding vector.
+- `djpython compare <a.wav> <b.wav> --agent` → Cosine embedding similarity + Shazam-style constellation fingerprint overlap.
+- `djpython understand <file.wav> --provider auto` → Acoustic + Forensics + native Gemini multimodal audio understanding (if `GEMINI_API_KEY` is present).
+
+## Native Stdio MCP Server
+Register DjPython in any MCP host (Antigravity, Claude Desktop, Cursor):
+```json
+{
+  "mcpServers": {
+    "djpython": {
+      "command": "python3",
+      "args": ["-m", "djpython", "mcp"]
+    }
+  }
+}
+```
+Exposed tools: `analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`.
