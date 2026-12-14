@@ -1,6 +1,14 @@
 Change Log
 ==========
 
-0.0.1 (4/8/2020)
--------------------
+0.1.0 (2026-12-13)
+------------------
+- Replaced broken Python loops and int16 overflow bugs with vectorized float32 NumPy/SciPy DSP in `djpython.mixer`.
+- Fixed import-time `SyntaxError`, `TabError`, and `NameError` bugs in `djpython`.
+- Added automatic resampling for mismatched sample rates, stereo/mono channel alignment, peak normalization, safe clipping, multi-track mixing, fade-in/fade-out envelopes, and WAV inspection (`get_info`).
+- Added the `djpython` CLI (`mix`, `gain`/`loud`, `fade`, `info`).
+- Migrated packaging to `pyproject.toml`, added automated pytest test suite, and added GitHub Actions CI.
+
+0.0.1 (2020-08-04)
+------------------
 - First Release

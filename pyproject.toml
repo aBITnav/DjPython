@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "djpython"
+version = "0.1.0"
+description = "Vectorized WAV audio mixing, gain, fade, and DSP utility library and CLI."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [
+    { name = "Abhinav Jha", email = "abhinav98jha@gmail.com" },
+]
+keywords = ["audio", "wav", "dsp", "mixer", "sound", "music"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Multimedia :: Sound/Audio :: Mixers",
+]
+dependencies = [
+    "numpy>=1.21",
+    "scipy>=1.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[project.scripts]
+djpython = "djpython.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/aBITnav/DjPython"
+Repository = "https://github.com/aBITnav/DjPython"
+Issues = "https://github.com/aBITnav/DjPython/issues"
+
+[tool.setuptools.packages.find]
+include = ["djpython*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
