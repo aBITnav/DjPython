@@ -1,12 +1,14 @@
-# DjPython v2.1 — AI-First Multi-Format Audio Processing, Understanding, Embeddings & Forensics
+# DjPython v2.2 — AI-First Multi-Format Audio Intelligence, Diarization, RAG, Watermarking & 8-Pillar Forensics
 > Repo: https://github.com/aBITnav/DjPython
 > Interactive WebAudio Forensics & Spectrogram Studio: https://abitnav.github.io/DjPython/
 
 ## Core Capabilities
 - Acoustic Insights (`djpython.insights.analyze_audio`): LUFS loudness, RMS/Peak/Crest, spectral centroid/rolloff/bandwidth/flatness, pitch F0, musical key, BPM, VAD segmentation, content classification, quality score.
 - Audio Embeddings & Search (`djpython.embeddings`): 128-dim L2-normalized Mel+MFCC+Delta+Chroma+Spectral vectors, persistent JSON `AudioVectorIndex` cosine k-NN search, Shazam-style constellation landmark fingerprinting.
-- 5-Pillar Audio Forensics (`djpython.forensics.audit_audio`): Noise-floor splice detection with timestamps, high-frequency lossy brick-wall cutoff detection, digital zero-run & synthetic prosody probes, 50/60 Hz ENF mains-hum continuity, clipping & DC offset audit.
-- AI Understanding (`djpython.ai_providers.understand_audio`): Native Google Gemini multimodal audio REST adapter (`GEMINI_API_KEY`) with deterministic offline fallback.
-- Universal Multi-Format I/O (`djpython.dsp.load_audio`, `save_audio`, `available_decoders`): PCM & IEEE 32/64-bit float WAV, AIFF, MP3, FLAC, M4A/AAC, OGG, OPUS, CAF, MP4 via stdlib + auto-detected ffmpeg / macOS afconvert / soundfile.
-- Native Stdio MCP Server (`djpython mcp`): 9 agent-ready JSON-RPC 2.0 tools (`analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`, `convert_audio`, `supported_formats`).
+- 8-Pillar Audio Forensics (`djpython.forensics.audit_audio`): Noise-floor splice detection, format-aware codec cutoff detection, synthetic zero-run/pitch-jitter probes, Hann-windowed 50/60 Hz ENF continuity, clipping/DC audit, stereo L/R phase/mono-splice detection, copy-move segment cloning detection, and container metadata provenance (RIFF/ID3/MP4/FLAC).
+- Offline Speaker Diarization (`djpython.diarization.diarize_audio`): VAD turn segmentation, speaker clustering, talk-time share & per-speaker forensic screening.
+- Audio RAG Chunk Search (`AudioVectorIndex.add_chunked`): Overlapping timestamped 128-dim vector search for exact moment retrieval inside long recordings.
+- Tamper-Evident Audio Watermarking (`djpython.watermark.sign_audio` / `verify_audio`): Imperceptible DSSS spread-spectrum cryptographic watermark & post-signing tamper verification.
+- Batch Forensic Triage (`djpython.batch.audit_directory`): Folder-wide risk ranking, cross-file duplicate clustering & standalone HTML/Markdown dashboards.
+- Native Stdio MCP Server (`djpython mcp`): 13 agent-ready JSON-RPC 2.0 tools.
 - Vectorized Audio Mixing (`djpython.mixer`): Multi-track mixing, resampling, gain/dB scaling, and fade envelopes.

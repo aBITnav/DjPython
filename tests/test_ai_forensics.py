@@ -14,7 +14,9 @@ import unittest
 
 import djpython
 from djpython.ai_providers import understand_audio
+from djpython.batch import audit_directory
 from djpython.cli import main as cli_main
+from djpython.diarization import diarize_audio
 from djpython.dsp import (
     AudioBuffer,
     available_decoders,
@@ -36,9 +38,10 @@ from djpython.embeddings import (
     fingerprint_audio,
     fingerprint_similarity,
 )
-from djpython.forensics import audit_audio
+from djpython.forensics import audit_audio, extract_audio_metadata
 from djpython.insights import analyze_audio
 from djpython.mcp_server import handle_rpc_request
+from djpython.watermark import sign_audio, verify_audio
 
 
 def _make_clean_voice(sr: int = 16000, duration: float = 3.0, seed: int = 42) -> AudioBuffer:
@@ -151,7 +154,7 @@ class TestDjPythonV2(unittest.TestCase):
         self.tmpdir.cleanup()
 
     def test_version_and_exports(self) -> None:
-        self.assertEqual(djpython.__version__, "2.1.0")
+        self.assertEqual(djpython.__version__, "2.2.0")
         self.assertTrue(callable(djpython.analyze_audio))
         self.assertTrue(callable(djpython.audit_audio))
         self.assertTrue(callable(djpython.embed_audio))
@@ -159,6 +162,10 @@ class TestDjPythonV2(unittest.TestCase):
         self.assertTrue(callable(djpython.load_audio))
         self.assertTrue(callable(djpython.save_audio))
         self.assertTrue(callable(djpython.available_decoders))
+        self.assertTrue(callable(djpython.diarize_audio))
+        self.assertTrue(callable(djpython.sign_audio))
+        self.assertTrue(callable(djpython.verify_audio))
+        self.assertTrue(callable(djpython.audit_directory))
 
     def test_dsp_roundtrip_and_cleanup(self) -> None:
         buf = load_wav(self.clean_path)
@@ -283,6 +290,10 @@ class TestDjPythonV2(unittest.TestCase):
                 "process_audio",
                 "convert_audio",
                 "supported_formats",
+                "diarize_audio",
+                "sign_audio",
+                "verify_audio",
+                "audit_directory",
             },
         )
 
@@ -424,6 +435,191 @@ class TestDjPythonV2(unittest.TestCase):
                 rc = cli_main(["convert", m4a_path, "-o", conv_out])
             self.assertEqual(rc, 0)
             self.assertTrue(os.path.exists(conv_out))
+
+    def test_v22_stereo_copymove_metadata_forensics(self) -> None:
+        import wave
+
+        sr = 16000
+        # 1. Pillar 6: Stereo WAV with an exact-mono splice inserted at 1.2s..1.8s
+        stereo_path = os.path.join(self.root, "stereo_mono_splice.wav")
+        rng = random.Random(55)
+        n = sr * 3
+        pcm = bytearray()
+        for i in range(n):
+            t = i / float(sr)
+            if 1.2 <= t <= 1.8:
+                m = 0.30 * math.sin(2.0 * math.pi * 210.0 * t) + rng.uniform(-0.02, 0.02)
+                lv, rv = m, m
+            else:
+                lv = 0.25 * math.sin(2.0 * math.pi * 190.0 * t) + rng.uniform(-0.05, 0.05)
+                rv = 0.25 * math.sin(2.0 * math.pi * 245.0 * t + 1.1) + rng.uniform(-0.05, 0.05)
+            pcm.extend(
+                struct.pack(
+                    "<hh",
+                    max(-32768, min(32767, int(lv * 32767))),
+                    max(-32768, min(32767, int(rv * 32767))),
+                )
+            )
+        with wave.open(stereo_path, "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(bytes(pcm))
+
+        srep = audit_audio(stereo_path)
+        self.assertTrue(srep.stereo_analysis.get("is_stereo"))
+        self.assertTrue(
+            len(srep.stereo_analysis.get("mono_splice_timestamps_s", [])) >= 1,
+            f"Expected stereo->mono splice, got {srep.stereo_analysis}",
+        )
+
+        # 2. Pillar 7: Copy-Move cloned segment (0.30s..0.75s pasted to 1.90s..2.35s)
+        rng2 = random.Random(88)
+        cm_samples = []
+        for i in range(sr * 3):
+            t = i / float(sr)
+            syll = math.sin(math.pi * ((t % 0.6) / 0.42)) if (t % 0.6) < 0.42 else 0.12
+            sweep = 160.0 + 55.0 * math.sin(2.0 * math.pi * 0.9 * t)
+            cm_samples.append((0.26 * math.sin(2.0 * math.pi * sweep * t) + 0.12 * rng2.uniform(-1, 1)) * syll)
+        src_i, dst_i, clen = int(0.30 * sr), int(1.90 * sr), int(0.45 * sr)
+        for k in range(clen):
+            cm_samples[dst_i + k] = cm_samples[src_i + k]
+        cm_path = os.path.join(self.root, "copymove.wav")
+        save_wav(cm_path, cm_samples, sr)
+        cm_rep = audit_audio(cm_path)
+        self.assertGreaterEqual(len(cm_rep.copy_move_clones), 1)
+        self.assertTrue(any(f.category == "copy_move" for f in cm_rep.findings))
+
+        # 3. Pillar 8: Container RIFF LIST/INFO software tag inspection
+        meta_path = os.path.join(self.root, "tagged_elevenlabs.wav")
+        save_wav(meta_path, _make_clean_voice(duration=1.2))
+        with open(meta_path, "rb") as fh_r:
+            raw = bytearray(fh_r.read())
+        sw_bytes = b"ElevenLabs Voice Studio\x00"
+        if len(sw_bytes) & 1:
+            sw_bytes += b"\x00"
+        isft = b"ISFT" + struct.pack("<I", len(sw_bytes)) + sw_bytes
+        list_chunk = b"LIST" + struct.pack("<I", 4 + len(isft)) + b"INFO" + isft
+        raw.extend(list_chunk)
+        struct.pack_into("<I", raw, 4, len(raw) - 8)
+        with open(meta_path, "wb") as fh:
+            fh.write(raw)
+        meta = extract_audio_metadata(meta_path)
+        self.assertIn("ElevenLabs", meta.get("software", ""))
+        mrep = audit_audio(meta_path)
+        self.assertTrue(any(f.category == "metadata" and f.severity == "high" for f in mrep.findings))
+
+    def test_v22_diarization_audio_rag_watermark_and_batch(self) -> None:
+        sr = 16000
+        # 1. Offline 2-speaker diarization + per-speaker synthetic screening
+        rng = random.Random(101)
+        n = int(sr * 4.4)
+        dsamp = []
+        turns_spec = [
+            (0.15, 1.05, 132.0, False),
+            (1.25, 2.15, 255.0, True),
+            (2.35, 3.15, 136.0, False),
+            (3.35, 4.20, 252.0, True),
+        ]
+        phase_org = 0.0
+        for i in range(n):
+            t = i / float(sr)
+            val = rng.uniform(-0.001, 0.001)
+            for s, e, f0, is_syn in turns_spec:
+                if s <= t <= e:
+                    if is_syn:
+                        if s + 0.35 <= t <= s + 0.42:
+                            val = 0.0
+                        else:
+                            val = 0.34 * math.sin(2.0 * math.pi * f0 * t) + 0.15 * math.sin(4.0 * math.pi * f0 * t)
+                    else:
+                        f_inst = f0 * (1.0 + 0.025 * math.sin(2.0 * math.pi * 4.8 * t))
+                        phase_org += 2.0 * math.pi * f_inst / float(sr)
+                        val = (
+                            0.30 * math.sin(phase_org)
+                            + 0.18 * math.sin(2.0 * phase_org)
+                            + 0.08 * math.sin(3.0 * phase_org)
+                            + rng.uniform(-0.006, 0.006)
+                        )
+            dsamp.append(val)
+        diar_path = os.path.join(self.root, "dialogue_2spk.wav")
+        save_wav(diar_path, dsamp, sr)
+        drep = diarize_audio(diar_path, num_speakers=2)
+        self.assertEqual(drep.num_speakers, 2)
+        self.assertGreaterEqual(len(drep.turns), 4)
+        statuses = {sp.forensic_status for sp in drep.speakers}
+        self.assertIn("SUSPICIOUS", statuses)
+        self.assertIn("ORGANIC", statuses)
+        self.assertIn("Speaker Diarization", drep.to_markdown())
+
+        # 2. Audio RAG timestamped chunk search
+        voice_part = _make_clean_voice(duration=3.0).samples
+        noise_part = _make_broadband_noise(duration=2.0).samples
+        long_path = os.path.join(self.root, "long_podcast.wav")
+        save_wav(long_path, voice_part + noise_part, sr)
+        rag_idx = AudioVectorIndex()
+        n_chunks = rag_idx.add_chunked(long_path, chunk_sec=2.0, hop_sec=1.0)
+        self.assertGreaterEqual(n_chunks, 3)
+        rag_hits = rag_idx.search(self.noise_path, top_k=1)
+        self.assertGreaterEqual(rag_hits[0]["start_s"], 2.5)
+        self.assertIn("timestamp_label", rag_hits[0])
+
+        # 3. Tamper-Evident DSSS Audio Watermarking (sign -> verify -> tamper -> detect!)
+        signed_path = os.path.join(self.root, "signed_clean.wav")
+        receipt = sign_audio(self.clean_path, signed_path, secret="vault-key-2026", issuer="abitnav")
+        self.assertGreater(receipt.snr_db, 20.0)
+
+        v_ok = verify_audio(signed_path, secret="vault-key-2026", issuer="abitnav")
+        self.assertTrue(v_ok.watermark_detected)
+        self.assertTrue(v_ok.signature_valid)
+        self.assertFalse(v_ok.tampered_after_signing)
+
+        v_wrong = verify_audio(signed_path, secret="wrong-secret", issuer="abitnav")
+        self.assertFalse(v_wrong.signature_valid)
+
+        # Tamper with signed audio (zero out middle 0.7s while keeping length & outer watermark intact!)
+        sbuf = load_audio(signed_path)
+        tampered_samples = list(sbuf.samples)
+        for i in range(int(sr * 1.1), int(sr * 1.8)):
+            tampered_samples[i] = 0.0
+        tampered_signed = os.path.join(self.root, "signed_tampered.wav")
+        save_wav(tampered_signed, tampered_samples, sr)
+        v_tamp = verify_audio(tampered_signed, secret="vault-key-2026", issuer="abitnav")
+        self.assertFalse(v_tamp.signature_valid)
+        self.assertTrue(v_tamp.tampered_after_signing or not v_tamp.digest_matched)
+
+        # 4. Batch Forensic Folder Triage + HTML/Markdown Dashboard + CLI
+        triage_dir = os.path.join(self.root, "evidence_dir")
+        os.makedirs(triage_dir, exist_ok=True)
+        for src_p, dst_n in (
+            (self.clean_path, "01_clean.wav"),
+            (self.clean_copy_path, "02_clean_dup.wav"),
+            (self.tampered_path, "03_tampered.wav"),
+        ):
+            save_wav(os.path.join(triage_dir, dst_n), load_audio(src_p))
+
+        html_out = os.path.join(self.root, "triage.html")
+        md_out = os.path.join(self.root, "triage.md")
+        brep = audit_directory(triage_dir, output_html=html_out, output_markdown=md_out)
+        self.assertEqual(brep.total_files, 3)
+        self.assertEqual(brep.items[0].relative_path, "03_tampered.wav")
+        self.assertGreaterEqual(len(brep.duplicate_pairs), 1)
+        self.assertTrue(os.path.exists(html_out))
+        with open(html_out, encoding="utf-8") as fh_h:
+            self.assertIn("Batch Forensic Triage Dashboard", fh_h.read())
+        self.assertTrue(os.path.exists(md_out))
+
+        # Smoke-test new CLI subcommands
+        for cmd in (
+            ["diarize", diar_path, "--num-speakers", "2", "--agent"],
+            ["verify", signed_path, "--secret", "vault-key-2026", "--issuer", "abitnav", "--agent"],
+            ["audit-dir", triage_dir, "--agent"],
+        ):
+            out_buf = io.StringIO()
+            with contextlib.redirect_stdout(out_buf):
+                rc = cli_main(cmd)
+            self.assertEqual(rc, 0)
+            json.loads(out_buf.getvalue())
 
 
 if __name__ == "__main__":

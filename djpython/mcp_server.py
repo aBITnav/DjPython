@@ -15,6 +15,8 @@ import sys
 from typing import Any, Dict, List
 
 from djpython.ai_providers import understand_audio
+from djpython.batch import audit_directory
+from djpython.diarization import diarize_audio
 from djpython.dsp import (
     available_decoders,
     highpass_filter,
@@ -27,6 +29,7 @@ from djpython.dsp import (
 from djpython.embeddings import AudioVectorIndex, compare_audio, embed_audio
 from djpython.forensics import audit_audio
 from djpython.insights import analyze_audio
+from djpython.watermark import sign_audio, verify_audio
 
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -129,6 +132,59 @@ TOOLS: List[Dict[str, Any]] = [
         "description": "List supported audio file extensions and active local decoders/encoders on this machine.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "diarize_audio",
+        "description": "Run zero-dependency offline speaker diarization (timestamped speaker turns, talk share, F0 pitch, and per-speaker synthetic/forensic screening).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "max_speakers": {"type": "integer", "default": 4},
+                "num_speakers": {"type": "integer"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "sign_audio",
+        "description": "Embed an imperceptible tamper-evident DSSS cryptographic watermark carrying a keyed perceptual content digest.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string"},
+                "output": {"type": "string"},
+                "secret": {"type": "string", "default": ""},
+                "issuer": {"type": "string", "default": "djpython"},
+            },
+            "required": ["source", "output"],
+        },
+    },
+    {
+        "name": "verify_audio",
+        "description": "Verify a DjPython tamper-evident audio watermark and detect whether audio was edited/tampered after signing.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "secret": {"type": "string", "default": ""},
+                "issuer": {"type": "string", "default": "djpython"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "audit_directory",
+        "description": "Batch forensic folder triage across mixed-format audio files: ranks HIGH->LOW risk, flags cross-file near-duplicates, and optionally exports HTML/Markdown dashboards.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "directory": {"type": "string"},
+                "output_html": {"type": "string"},
+                "output_markdown": {"type": "string"},
+            },
+            "required": ["directory"],
+        },
+    },
 ]
 
 
@@ -175,6 +231,31 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         }
     if name == "supported_formats":
         return available_decoders()
+    if name == "diarize_audio":
+        return diarize_audio(
+            args["path"],
+            max_speakers=int(args.get("max_speakers", 4)),
+            num_speakers=int(args["num_speakers"]) if args.get("num_speakers") is not None else None,
+        ).to_dict()
+    if name == "sign_audio":
+        return sign_audio(
+            args["source"],
+            args["output"],
+            secret=str(args.get("secret", "")),
+            issuer=str(args.get("issuer", "djpython")),
+        ).to_dict()
+    if name == "verify_audio":
+        return verify_audio(
+            args["path"],
+            secret=str(args.get("secret", "")),
+            issuer=str(args.get("issuer", "djpython")),
+        ).to_dict()
+    if name == "audit_directory":
+        return audit_directory(
+            args["directory"],
+            output_html=args.get("output_html"),
+            output_markdown=args.get("output_markdown"),
+        ).to_dict()
     raise ValueError(f"Unknown MCP tool: {name}")
 
 
@@ -193,7 +274,7 @@ def handle_rpc_request(req: Dict[str, Any]) -> Dict[str, Any] | None:
             "result": {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "djpython-mcp", "version": "2.1.0"},
+                "serverInfo": {"name": "djpython-mcp", "version": "2.2.0"},
             },
         }
     if method == "tools/list":

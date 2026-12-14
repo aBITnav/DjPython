@@ -1,6 +1,14 @@
-"""DjPython v2.1: AI-First Multi-Format Audio Processing, Insights, Embeddings & Forensics."""
+"""DjPython v2.2: AI-First Multi-Format Audio Intelligence, Diarization, RAG, Watermarking & 8-Pillar Forensics."""
 
 from djpython.ai_providers import understand_audio
+from djpython.batch import BatchAuditReport, BatchItemResult, audit_directory
+from djpython.diarization import (
+    DiarizationReport,
+    SpeakerProfile,
+    SpeakerTurn,
+    diarize_audio,
+    diarize_buffer,
+)
 from djpython.dsp import (
     SUPPORTED_AUDIO_EXTENSIONS,
     AudioBuffer,
@@ -31,8 +39,17 @@ from djpython.forensics import (
     ForensicReport,
     audit_audio,
     audit_buffer,
+    extract_audio_metadata,
 )
 from djpython.insights import AudioInsights, analyze_audio, analyze_buffer
+from djpython.watermark import (
+    VerificationReport,
+    WatermarkReceipt,
+    sign_audio,
+    sign_buffer,
+    verify_audio,
+    verify_buffer,
+)
 
 try:
     from djpython.mixer import (
@@ -65,7 +82,7 @@ except ImportError:  # pragma: no cover - optional numpy/scipy acceleration
     resample_audio = None  # type: ignore[assignment]
     write_wav = None  # type: ignore[assignment]
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 __all__ = [
     "AudioBuffer",
@@ -73,9 +90,16 @@ __all__ = [
     "AudioInfo",
     "AudioInsights",
     "AudioVectorIndex",
+    "BatchAuditReport",
+    "BatchItemResult",
+    "DiarizationReport",
     "ForensicFinding",
     "ForensicReport",
     "SUPPORTED_AUDIO_EXTENSIONS",
+    "SpeakerProfile",
+    "SpeakerTurn",
+    "VerificationReport",
+    "WatermarkReceipt",
     "__version__",
     "align_channels",
     "analyze_audio",
@@ -83,11 +107,15 @@ __all__ = [
     "apply_fade",
     "audit_audio",
     "audit_buffer",
+    "audit_directory",
     "available_decoders",
     "compare_audio",
     "cosine_similarity",
+    "diarize_audio",
+    "diarize_buffer",
     "embed_audio",
     "embed_buffer",
+    "extract_audio_metadata",
     "fade",
     "fingerprint_audio",
     "fingerprint_buffer",
@@ -107,8 +135,12 @@ __all__ = [
     "resample_audio",
     "save_audio",
     "save_wav",
+    "sign_audio",
+    "sign_buffer",
     "trim_silence",
     "understand_audio",
+    "verify_audio",
+    "verify_buffer",
     "voice_activity_segments",
     "write_wav",
 ]

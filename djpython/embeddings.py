@@ -217,7 +217,7 @@ def compare_audio(path_a: PathLike, path_b: PathLike, backend: str = "spectral")
 
 @dataclass
 class IndexEntry:
-    """Single indexed audio track inside an AudioVectorIndex."""
+    """Single indexed audio track or Audio-RAG timestamped chunk inside an AudioVectorIndex."""
 
     id: str
     path: str
@@ -225,10 +225,18 @@ class IndexEntry:
     duration_seconds: float
     sample_rate: int
     metadata: Dict[str, Any] = field(default_factory=dict)
+    start_s: float = 0.0
+    end_s: float = 0.0
+
+
+def _fmt_mmss(sec: float) -> str:
+    m = int(sec // 60)
+    s = sec - m * 60
+    return f"{m:02d}:{s:04.1f}"
 
 
 class AudioVectorIndex:
-    """Lightweight JSON-persistent vector store for semantic/acoustic audio search."""
+    """Lightweight JSON-persistent vector store for semantic/acoustic audio search & Audio RAG."""
 
     def __init__(self, entries: Optional[List[IndexEntry]] = None) -> None:
         self.entries: List[IndexEntry] = entries or []
@@ -249,17 +257,80 @@ class AudioVectorIndex:
             duration_seconds=emb.duration_seconds,
             sample_rate=emb.sample_rate,
             metadata=metadata or {},
+            start_s=0.0,
+            end_s=emb.duration_seconds,
         )
         # Upsert by id
         self.entries = [e for e in self.entries if e.id != eid]
         self.entries.append(entry)
         return entry
 
+    def add_chunked(
+        self,
+        path: PathLike,
+        chunk_sec: float = 5.0,
+        hop_sec: Optional[float] = None,
+        item_prefix: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        backend: str = "spectral",
+    ) -> int:
+        """Index overlapping timestamped chunks of a long audio file for Audio RAG retrieval."""
+        buf = load_audio(path)
+        sr = buf.sample_rate
+        n = len(buf.samples)
+        if n == 0 or sr <= 0:
+            return 0
+        win = max(512, int(sr * max(0.5, chunk_sec)))
+        hop = max(256, int(sr * max(0.25, hop_sec if hop_sec is not None else chunk_sec * 0.5)))
+        prefix = item_prefix or Path(path).name
+
+        if n <= win:
+            self.add(path, item_id=f"{prefix}@0.0-{buf.duration:.1f}s", metadata=metadata, backend=backend)
+            return 1
+
+        added = 0
+        pos = 0
+        while pos < n:
+            end = min(n, pos + win)
+            if (end - pos) < int(sr * 0.4) and added > 0:
+                break
+            st_s = round(pos / float(sr), 2)
+            en_s = round(end / float(sr), 2)
+            sub_buf = AudioBuffer(
+                sample_rate=sr,
+                samples=buf.samples[pos:end],
+                channels=1,
+                path=str(path),
+                source_format=buf.source_format,
+                decoder_used=buf.decoder_used,
+            )
+            emb = embed_buffer(sub_buf, backend=backend)
+            eid = f"{prefix}@{st_s:.1f}-{en_s:.1f}s"
+            entry = IndexEntry(
+                id=eid,
+                path=str(path),
+                vector=emb.vector,
+                duration_seconds=emb.duration_seconds,
+                sample_rate=sr,
+                metadata={**(metadata or {}), "chunked": True},
+                start_s=st_s,
+                end_s=en_s,
+            )
+            self.entries = [e for e in self.entries if e.id != eid]
+            self.entries.append(entry)
+            added += 1
+            if end >= n:
+                break
+            pos += hop
+        return added
+
     def add_directory(
         self,
         directory: PathLike,
         recursive: bool = True,
         extensions: Optional[Sequence[str]] = None,
+        chunk_sec: Optional[float] = None,
+        hop_sec: Optional[float] = None,
     ) -> int:
         root = Path(directory)
         allowed = {e.lower() for e in (extensions or SUPPORTED_AUDIO_EXTENSIONS)}
@@ -267,19 +338,32 @@ class AudioVectorIndex:
         count = 0
         for audio_path in sorted(iterator):
             if audio_path.is_file() and audio_path.suffix.lower() in allowed:
-                self.add(audio_path, item_id=str(audio_path.relative_to(root)))
-                count += 1
+                rel = str(audio_path.relative_to(root))
+                if chunk_sec is not None and chunk_sec > 0:
+                    count += self.add_chunked(
+                        audio_path,
+                        chunk_sec=chunk_sec,
+                        hop_sec=hop_sec,
+                        item_prefix=rel,
+                    )
+                else:
+                    self.add(audio_path, item_id=rel)
+                    count += 1
         return count
 
     def search_vector(self, query_vec: Sequence[float], top_k: int = 5) -> List[Dict[str, Any]]:
         scored = []
         for e in self.entries:
             sim = cosine_similarity(query_vec, e.vector)
+            en_s = e.end_s if e.end_s > 0 else e.duration_seconds
             scored.append(
                 {
                     "id": e.id,
                     "path": e.path,
                     "similarity": round(sim, 5),
+                    "start_s": e.start_s,
+                    "end_s": round(en_s, 2),
+                    "timestamp_label": f"{_fmt_mmss(e.start_s)} - {_fmt_mmss(en_s)}",
                     "duration_seconds": e.duration_seconds,
                     "sample_rate": e.sample_rate,
                     "metadata": e.metadata,
@@ -295,7 +379,7 @@ class AudioVectorIndex:
     def save(self, path: PathLike) -> str:
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"version": "2.0", "dimension": 128, "entries": [asdict(e) for e in self.entries]}
+        payload = {"version": "2.2", "dimension": 128, "entries": [asdict(e) for e in self.entries]}
         p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         return str(p)
 

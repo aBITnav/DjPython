@@ -3,69 +3,144 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DjPython Studio — AI-First Audio Forensics, Spectrogram & Embedding Lab</title>
+  <title>DjPython v2.2 Studio — AI Audio Forensics, A/B Diff, Diarization & Embeddings</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #050810; --surf: #0b1120; --card: #10182b; --border: rgba(148,163,184,0.18);
-      --cyan: #58c4dd; --gold: #f0c419; --coral: #fc6255; --green: #83c167; --purple: #b388eb;
-      --text: #eef2ff; --muted: #94a3b8;
+      --text: #f1f5f9; --muted: #94a3b8; --cyan: #58c4dd; --gold: #f0c419;
+      --coral: #fc6255; --green: #83c167; --purple: #b388eb;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; min-height: 100vh; }
-    header {
-      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
-      padding: 12px 22px; background: rgba(9,15,30,0.92); border-bottom: 1px solid var(--border);
-      position: sticky; top: 0; z-index: 20; backdrop-filter: blur(12px);
+    body {
+      font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text);
+      min-height: 100vh; display: flex; flex-direction: column;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
+    body.drag-over::after {
+      content: 'Drop any audio file (WAV / MP3 / FLAC / M4A / OGG) to inspect';
+      position: fixed; inset: 16px; z-index: 999; display: grid; place-items: center;
+      background: rgba(5,8,16,0.88); border: 2px dashed var(--cyan); border-radius: 18px;
+      font-size: 18px; font-weight: 700; color: var(--cyan); pointer-events: none;
+    }
+    header {
+      padding: 13px 22px; background: rgba(11,17,32,0.92); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      position: sticky; top: 0; z-index: 50; backdrop-filter: blur(12px);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
     .glyph {
       width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
-      font-weight: 700; color: #050810; background: linear-gradient(135deg, var(--cyan), var(--purple));
+      background: linear-gradient(135deg, var(--cyan), var(--purple)); color: #050810;
+      font-weight: 800; font-family: 'JetBrains Mono', monospace; font-size: 14px;
     }
-    .brand h1 { font-size: 16px; }
-    .brand p { font-size: 11px; color: var(--muted); }
+    .brand h1 { font-size: 16.5px; font-weight: 700; }
+    .brand p { font-size: 11.5px; color: var(--muted); }
+    .tabs {
+      display: flex; gap: 6px; padding: 10px 22px 0; max-width: 1440px; width: 100%; margin: 0 auto;
+      border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 9px 15px; border: 1px solid transparent; border-bottom: none;
+      border-radius: 10px 10px 0 0; background: transparent; color: var(--muted);
+      font-size: 12.5px; font-weight: 600; cursor: pointer; transition: 0.14s;
+    }
+    .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+    .tab-btn.active {
+      color: var(--cyan); background: var(--surf); border-color: var(--border);
+      position: relative; top: 1px;
+    }
     .btn {
-      background: var(--card); border: 1px solid var(--border); color: var(--text);
-      padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+      padding: 7px 12px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: 0.14s; display: inline-flex; align-items: center; gap: 5px;
+      white-space: nowrap;
     }
-    .btn:hover { border-color: var(--cyan); }
-    .btn.primary { background: rgba(88,196,221,0.18); border-color: var(--cyan); color: var(--cyan); }
-    .btn.gold { background: rgba(240,196,25,0.16); border-color: var(--gold); color: var(--gold); }
-    .btn.coral { background: rgba(252,98,85,0.16); border-color: var(--coral); color: var(--coral); }
-    main { max-width: 1440px; margin: 0 auto; padding: 18px 22px 32px; display: flex; flex-direction: column; gap: 14px; }
+    .btn:hover { border-color: var(--cyan); color: var(--cyan); transform: translateY(-1px); }
+    .btn.primary { background: rgba(88,196,221,0.14); border-color: rgba(88,196,221,0.5); color: var(--cyan); }
+    .btn.coral { background: rgba(252,98,85,0.14); border-color: rgba(252,98,85,0.5); color: var(--coral); }
+    .btn.gold { background: rgba(240,196,25,0.14); border-color: rgba(240,196,25,0.5); color: var(--gold); }
+    .btn.purple { background: rgba(179,136,235,0.14); border-color: rgba(179,136,235,0.5); color: var(--purple); }
+    .btn.green { background: rgba(131,193,103,0.14); border-color: rgba(131,193,103,0.5); color: var(--green); }
+    .btn.recording { animation: pulse 1.1s infinite; background: rgba(252,98,85,0.28); border-color: var(--coral); color: #fff; }
+    @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(252,98,85,0.5); } 50% { box-shadow: 0 0 0 7px rgba(252,98,85,0); } }
+
+    main {
+      max-width: 1440px; width: 100%; margin: 0 auto; padding: 16px 20px 36px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .tab-panel { display: none; flex-direction: column; gap: 14px; }
+    .tab-panel.active { display: flex; }
+
     .toolbar {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      background: var(--surf); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px;
+      background: var(--surf); border: 1px solid var(--border); border-radius: 14px; padding: 11px 14px;
     }
     .preset-group { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
     .grid2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
-    .card { background: var(--surf); border: 1px solid var(--border); border-radius: 15px; overflow: hidden; }
+    .gridEqual { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .card { background: var(--surf); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
     .card-hd {
-      display: flex; justify-content: space-between; align-items: center; padding: 10px 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px;
       border-bottom: 1px solid var(--border); background: rgba(16,24,43,0.75);
-      font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
     }
-    .pill { font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; flex-shrink: 0; }
+    .pill {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 9px;
+      border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; flex-shrink: 0;
+    }
     .pill.green { color: var(--green); border-color: rgba(131,193,103,0.45); background: rgba(131,193,103,0.12); }
     .pill.gold { color: var(--gold); border-color: rgba(240,196,25,0.45); background: rgba(240,196,25,0.12); }
     .pill.coral { color: var(--coral); border-color: rgba(252,98,85,0.45); background: rgba(252,98,85,0.12); }
-    .canvas-box { width: 100%; height: 220px; background: #040710; }
-    .canvas-box.tall { height: 280px; }
+    .pill.purple { color: var(--purple); border-color: rgba(179,136,235,0.45); background: rgba(179,136,235,0.12); }
+    .canvas-box { width: 100%; height: 215px; background: #040710; position: relative; }
+    .canvas-box.tall { height: 265px; }
+    .canvas-box.short { height: 155px; }
     canvas { width: 100%; height: 100%; display: block; }
-    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 9px; padding: 14px; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 9px; padding: 13px; }
     .m-chip { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
     .m-k { font-size: 10px; color: var(--muted); text-transform: uppercase; font-family: 'JetBrains Mono', monospace; }
     .m-v { font-size: 14px; font-weight: 700; color: var(--gold); font-family: 'JetBrains Mono', monospace; margin-top: 3px; }
-    .findings { padding: 14px; display: flex; flex-direction: column; gap: 9px; }
-    .finding { background: var(--card); border-left: 3px solid var(--cyan); border-radius: 8px; padding: 10px 12px; font-size: 12.8px; line-height: 1.5; }
+    .findings { padding: 13px; display: flex; flex-direction: column; gap: 8px; }
+    .finding { background: var(--card); border-left: 3px solid var(--cyan); border-radius: 8px; padding: 9px 12px; font-size: 12.5px; line-height: 1.48; }
     .finding.high { border-left-color: var(--coral); }
     .finding.medium { border-left-color: var(--gold); }
     .finding.low { border-left-color: var(--green); }
-    .finding strong { display: block; margin-bottom: 3px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
-    @media (max-width: 980px) { .grid2 { grid-template-columns: 1fr; } }
+    .finding strong { display: block; margin-bottom: 2px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+
+    /* Diarization Timeline */
+    .timeline-bar {
+      position: relative; height: 54px; margin: 14px; background: #040710;
+      border-radius: 10px; border: 1px solid var(--border); overflow: hidden;
+    }
+    .turn-block {
+      position: absolute; top: 6px; bottom: 6px; border-radius: 7px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; font-size: 11px;
+      font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #050810;
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 6px;
+      transition: transform 0.12s, filter 0.12s;
+    }
+    .turn-block:hover { filter: brightness(1.15); transform: scaleY(1.05); }
+    .spk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; padding: 13px; }
+    .spk-card { background: var(--card); border: 1px solid var(--border); border-radius: 11px; padding: 12px; }
+    .spk-bar-bg { height: 7px; background: rgba(148,163,184,0.16); border-radius: 99px; margin: 8px 0; overflow: hidden; }
+    .spk-bar-fill { height: 100%; border-radius: 99px; }
+    .rag-list { padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; }
+    .rag-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 8px 12px;
+      font-size: 12.5px; font-family: 'JetBrains Mono', monospace; cursor: pointer;
+    }
+    .rag-row:hover { border-color: var(--cyan); }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--card);
+      border: 1px solid var(--cyan); color: var(--text); padding: 10px 14px;
+      border-radius: 10px; font-size: 12.5px; font-weight: 600; z-index: 200;
+      opacity: 0; pointer-events: none; transition: 0.2s;
+    }
+    .toast.show { opacity: 1; }
+    @media (max-width: 980px) { .grid2, .gridEqual { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -73,91 +148,226 @@
     <div class="brand">
       <div class="glyph">DJ</div>
       <div>
-        <h1>DjPython v2.1 — AI Audio Forensics &amp; Embedding Studio</h1>
-        <p>Drop any WAV / MP3 / FLAC / M4A / OGG / AIFF or synthesize forensic cases · Client-Side WebAudio + Python/MCP CLI</p>
+        <h1>DjPython v2.2 — AI Audio Forensics, Diff &amp; Diarization Studio</h1>
+        <p>Drop WAV / MP3 / FLAC / M4A / OGG, record live mic, diff A/B tracks &amp; export evidence · 100% Client-Side + Python/MCP</p>
       </div>
     </div>
     <div class="preset-group">
       <label class="btn primary" style="cursor:pointer;">
-        📂 Upload Audio File
+        📂 Upload Audio
         <input id="fileInput" type="file" accept="audio/*" style="display:none;" />
       </label>
+      <button class="btn coral" id="micBtn">🎙️ Record Mic</button>
       <button class="btn gold" id="playBtn">▶ Play Signal</button>
-      <a class="btn" href="https://github.com/aBITnav/DjPython" target="_blank" rel="noopener" style="text-decoration:none;">GitHub &amp; Python CLI ↗</a>
+      <a class="btn" href="https://github.com/aBITnav/DjPython" target="_blank" rel="noopener" style="text-decoration:none;">GitHub &amp; CLI ↗</a>
     </div>
   </header>
 
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="studio">🔎 Forensics &amp; Insights Studio</button>
+    <button class="tab-btn" data-tab="diff">⚖️ A/B Forensic Diff &amp; Similarity</button>
+    <button class="tab-btn" data-tab="diarize">🗣️ Speaker Diarization &amp; Audio RAG</button>
+  </nav>
+
   <main>
-    <div class="toolbar">
-      <div class="preset-group">
-        <span style="font-size:12px;color:var(--muted);font-weight:600;">Forensic Test Presets:</span>
-        <button class="btn primary" data-preset="clean">✅ Clean Organic Voice</button>
-        <button class="btn coral" data-preset="spliced">✂️ Spliced / Tampered @ 1.5s</button>
-        <button class="btn gold" data-preset="lossy">📉 Fake Lossless (Codec Cutoff)</button>
-        <button class="btn" data-preset="synthetic">🤖 Synthetic Zero-Runs + 60Hz ENF Cut</button>
-      </div>
-      <span class="pill green" id="verdictBadge">Authenticity: 96 / 100 · LOW RISK</span>
-    </div>
-
-    <div class="grid2">
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <div class="card">
-          <div class="card-hd"><span>Time-Domain Waveform &amp; Detected Splice Markers</span><span class="pill" id="metaPill">16 kHz · 3.00s</span></div>
-          <div class="canvas-box"><canvas id="waveCanvas"></canvas></div>
+    <!-- ==================== TAB 1: SINGLE-TRACK FORENSICS STUDIO ==================== -->
+    <section class="tab-panel active" id="tab-studio">
+      <div class="toolbar">
+        <div class="preset-group">
+          <span style="font-size:12px;color:var(--muted);font-weight:600;">Forensic Presets:</span>
+          <button class="btn primary" data-preset="clean">✅ Clean Organic</button>
+          <button class="btn coral" data-preset="spliced">✂️ Spliced @ 1.5s</button>
+          <button class="btn purple" data-preset="copymove">🧬 Copy-Move Clone</button>
+          <button class="btn gold" data-preset="lossy">📉 Fake Lossless Cutoff</button>
+          <button class="btn" data-preset="synthetic">🤖 Zero-Runs + 60Hz ENF</button>
         </div>
-        <div class="card">
-          <div class="card-hd"><span>Live STFT Spectrogram (Reveals Brick-Wall Cutoffs &amp; Noise-Floor Splices)</span><span class="pill" id="bwPill">BW ~7.9 kHz</span></div>
-          <div class="canvas-box tall"><canvas id="specCanvas"></canvas></div>
+        <div class="preset-group">
+          <button class="btn" id="exportJsonBtn" title="Download full JSON report">⬇ JSON</button>
+          <button class="btn" id="exportMdBtn" title="Download Markdown report">⬇ Markdown</button>
+          <button class="btn green" id="exportPngBtn" title="Download PNG Forensic Evidence Card">🖼 Evidence PNG</button>
+          <span class="pill green" id="verdictBadge">Authenticity: 100 / 100 · LOW RISK</span>
         </div>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <div class="card">
-          <div class="card-hd"><span>Acoustic Insights &amp; Forensic Scorecard</span><span class="pill gold" id="contentPill">Speech / Tonal</span></div>
-          <div class="metrics" id="metricsBox"></div>
+      <div class="grid2">
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="card">
+            <div class="card-hd">
+              <span>Time-Domain Waveform, Splices &amp; Copy-Move Brackets</span>
+              <span class="pill" id="metaPill">16.0 kHz · 3.00s</span>
+            </div>
+            <div class="canvas-box"><canvas id="waveCanvas"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-hd">
+              <span>Live STFT Spectrogram (Brick-Wall Cutoffs &amp; Noise-Floor Splices)</span>
+              <span class="pill" id="bwPill">Effective BW ~7.6 kHz</span>
+            </div>
+            <div class="canvas-box tall"><canvas id="specCanvas"></canvas></div>
+          </div>
         </div>
-        <div class="card">
-          <div class="card-hd"><span>12-Band Chroma &amp; Mel Embedding Signature</span><span class="pill">128-Dim Acoustic Fingerprint</span></div>
-          <div class="canvas-box" style="height:175px;"><canvas id="embCanvas"></canvas></div>
-        </div>
-        <div class="card">
-          <div class="card-hd"><span>5-Pillar Forensic Findings</span><span class="pill" id="enfPill">ENF: None</span></div>
-          <div class="findings" id="findingsBox"></div>
+
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="card">
+            <div class="card-hd">
+              <span>Acoustic Insights &amp; Forensic Scorecard</span>
+              <span class="pill gold" id="contentPill">Broadband Audio</span>
+            </div>
+            <div class="metrics" id="metricsBox"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-hd">
+              <span>16-Band Mel / Chroma Acoustic Embedding Signature</span>
+              <span class="pill">128-Dim Fingerprint</span>
+            </div>
+            <div class="canvas-box short"><canvas id="embCanvas"></canvas></div>
+          </div>
+
+          <div class="card">
+            <div class="card-hd">
+              <span>Multi-Pillar Forensic Findings</span>
+              <span class="pill" id="enfPill">ENF: Not Detected</span>
+            </div>
+            <div class="findings" id="findingsBox"></div>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
+
+    <!-- ==================== TAB 2: A/B FORENSIC DIFF LAB ==================== -->
+    <section class="tab-panel" id="tab-diff">
+      <div class="toolbar">
+        <div class="preset-group">
+          <label class="btn primary" style="cursor:pointer;">
+            📂 Load Track A (Original)
+            <input id="diffInputA" type="file" accept="audio/*" style="display:none;" />
+          </label>
+          <label class="btn coral" style="cursor:pointer;">
+            📂 Load Track B (Suspect)
+            <input id="diffInputB" type="file" accept="audio/*" style="display:none;" />
+          </label>
+          <button class="btn purple" id="demoDiffBtn">⚡ Load Demo A/B Tamper Pair</button>
+        </div>
+        <div class="preset-group">
+          <button class="btn gold" id="playABtn">▶ Play A</button>
+          <button class="btn gold" id="playBBtn">▶ Play B</button>
+          <span class="pill gold" id="diffVerdictPill">Ready to Compare</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span>A/B Embedding Similarity &amp; Forensic Comparison Metrics</span>
+          <span class="pill" id="diffLabelsPill">Track A vs Track B</span>
+        </div>
+        <div class="metrics" id="diffMetricsBox"></div>
+      </div>
+
+      <div class="gridEqual">
+        <div class="card">
+          <div class="card-hd">
+            <span>Track A (Cyan) vs Track B (Coral) Waveform Overlay</span>
+            <span class="pill">Time-Aligned</span>
+          </div>
+          <div class="canvas-box"><canvas id="diffWaveCanvas"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-hd">
+            <span>STFT Difference Spectrogram (|Spec B − Spec A|)</span>
+            <span class="pill coral">Bright = Altered Regions</span>
+          </div>
+          <div class="canvas-box"><canvas id="diffSpecCanvas"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SPEAKER DIARIZATION & AUDIO RAG ==================== -->
+    <section class="tab-panel" id="tab-diarize">
+      <div class="toolbar">
+        <div class="preset-group">
+          <button class="btn purple" id="demoDialogueBtn">🗣️ Load 2-Speaker Dialogue Demo (Organic vs Synthetic)</button>
+          <button class="btn primary" id="diarizeCurrentBtn">🔄 Analyze Current Studio Track</button>
+        </div>
+        <div class="preset-group">
+          <span class="pill green" id="diarSummaryPill">Click any turn to audition</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span>Interactive Speaker Turn Timeline (Click Any Colored Block to Play Turn)</span>
+          <span class="pill" id="diarCountPill">0 Speakers</span>
+        </div>
+        <div class="timeline-bar" id="timelineBar"></div>
+        <div class="spk-grid" id="spkGrid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span>Audio RAG — Timestamped 0.75s Acoustic Chunks (Ranked by Similarity to First Active Turn)</span>
+          <span class="pill">Click Chunk to Play</span>
+        </div>
+        <div class="rag-list" id="ragList"></div>
+      </div>
+    </section>
   </main>
+
+  <div class="toast" id="toast"></div>
 
   <script>
     (() => {
-      const waveCvs = document.getElementById('waveCanvas');
-      const specCvs = document.getElementById('specCanvas');
-      const embCvs = document.getElementById('embCanvas');
-      const metricsBox = document.getElementById('metricsBox');
-      const findingsBox = document.getElementById('findingsBox');
-      const verdictBadge = document.getElementById('verdictBadge');
-      const metaPill = document.getElementById('metaPill');
-      const bwPill = document.getElementById('bwPill');
-      const contentPill = document.getElementById('contentPill');
-      const enfPill = document.getElementById('enfPill');
-      const playBtn = document.getElementById('playBtn');
-
+      const $ = (id) => document.getElementById(id);
+      let audioCtx = null;
+      let activeSource = null;
       let currentSamples = new Float32Array(0);
       let currentSR = 16000;
-      let audioCtx = null;
+      let currentName = 'spliced_demo.wav';
+      let lastReport = null;
 
-      function prep(cvs) {
+      let diffA = { samples: new Float32Array(0), sr: 16000, name: 'Original (Clean)' };
+      let diffB = { samples: new Float32Array(0), sr: 16000, name: 'Suspect (Spliced + Cloned)' };
+      let diarData = { samples: new Float32Array(0), sr: 16000, name: 'dialogue_demo.wav' };
+
+      function toast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('show'), 2600);
+      }
+
+      function prep(canvas) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const r = cvs.getBoundingClientRect();
-        const w = Math.max(300, Math.floor(r.width)), h = Math.max(150, Math.floor(r.height));
-        if (cvs.width !== Math.floor(w * dpr) || cvs.height !== Math.floor(h * dpr)) {
-          cvs.width = Math.floor(w * dpr); cvs.height = Math.floor(h * dpr);
-        }
-        const ctx = cvs.getContext('2d');
+        const r = canvas.getBoundingClientRect();
+        const w = Math.max(300, Math.round(r.width || 600));
+        const h = Math.max(120, Math.round(r.height || 200));
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         return { ctx, w, h };
       }
 
+      function playBuffer(samples, sr, startS = 0, endS = null) {
+        if (!samples.length) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = audioCtx || new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (activeSource) { try { activeSource.stop(); } catch (_) {} activeSource = null; }
+        const i0 = Math.max(0, Math.floor(startS * sr));
+        const i1 = endS !== null ? Math.min(samples.length, Math.floor(endS * sr)) : samples.length;
+        const len = Math.max(1, i1 - i0);
+        const buf = audioCtx.createBuffer(1, len, sr);
+        buf.copyToChannel(samples.subarray(i0, i0 + len), 0);
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+        src.start();
+        activeSource = src;
+      }
+
+      // ---- DSP Primitives ----
       function rfftMag(frame) {
         const n = frame.length;
         const re = new Float64Array(n), im = new Float64Array(n);
@@ -200,51 +410,72 @@
         return Math.max(0, s2 * s2 + s1 * s1 - coeff * s1 * s2) / (n * n);
       }
 
-      function synthPreset(name) {
-        const sr = 16000, dur = 3.0, n = sr * dur;
-        const x = new Float32Array(n);
-        let seed = 42;
-        const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) * 2 - 1; };
-
+      function pearson(a, b) {
+        const n = Math.min(a.length, b.length);
+        if (!n) return 0;
+        let ma = 0, mb = 0;
+        for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+        ma /= n; mb /= n;
+        let num = 0, da = 0, db = 0;
         for (let i = 0; i < n; i++) {
-          const t = i / sr;
-          const vibrato = 1 + 0.015 * Math.sin(2 * Math.PI * 5.2 * t);
-          const f0 = 185 * vibrato;
-          const voice = 0.28 * Math.sin(2 * Math.PI * f0 * t)
-            + 0.14 * Math.sin(2 * Math.PI * f0 * 2 * t)
-            + 0.08 * Math.sin(2 * Math.PI * f0 * 5 * t)
-            + 0.04 * Math.sin(2 * Math.PI * 3400 * t)
-            + 0.025 * Math.sin(2 * Math.PI * 6400 * t);
-
-          if (name === 'clean') {
-            x[i] = voice * (0.65 + 0.35 * Math.sin(2 * Math.PI * 1.4 * t)) + rand() * 0.012;
-          } else if (name === 'spliced') {
-            // Natural speech syllables exposing room noise floor in every 250ms window; +31 dB room jump @ 1.50s
-            const syll = (t % 0.25) < 0.13 ? Math.sin(Math.PI * ((t % 0.25) / 0.13)) : 0.0;
-            const noise = t < 1.5 ? 0.0018 : 0.065;
-            x[i] = voice * 0.85 * syll + rand() * noise;
-          } else if (name === 'lossy') {
-            // Only low/mid harmonics (< 3.8 kHz), hard brick-wall zero above!
-            x[i] = (0.32 * Math.sin(2 * Math.PI * f0 * t) + 0.16 * Math.sin(2 * Math.PI * 740 * t) + 0.09 * Math.sin(2 * Math.PI * 1850 * t));
-          } else {
-            // Synthetic: exact digital zero gaps + broken 60Hz ENF hum (present 0..1.5s, cut at 1.5s)
-            if ((t > 0.7 && t < 0.92) || (t > 2.0 && t < 2.22)) x[i] = 0.0;
-            else x[i] = 0.32 * Math.sin(2 * Math.PI * 220 * t) + (t < 1.5 ? 0.085 * Math.sin(2 * Math.PI * 60 * t) : 0.0) + rand() * 0.004;
-          }
+          const xa = a[i] - ma, xb = b[i] - mb;
+          num += xa * xb; da += xa * xa; db += xb * xb;
         }
-        if (name === 'lossy') {
-          // 3-pass low-pass filter to create sharp brickwall cutoff
-          for (let pass = 0; pass < 4; pass++) {
-            for (let i = 1; i < n; i++) x[i] = x[i - 1] + 0.36 * (x[i] - x[i - 1]);
-          }
-        }
-        currentSamples = x; currentSR = sr;
-        analyzeAndRender();
+        return num / (Math.sqrt(da * db) + 1e-12);
       }
 
-      function analyzeAndRender() {
-        const x = currentSamples, sr = currentSR, n = x.length;
-        const dur = n / sr;
+      function cosineSim(a, b) {
+        let dot = 0, na = 0, nb = 0;
+        for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+        return dot / (Math.sqrt(na * nb) + 1e-12);
+      }
+
+      function computeSTFT(x, maxFrames = 140) {
+        const n = x.length, nFft = 512;
+        const hop = Math.max(256, Math.floor((n - nFft) / maxFrames));
+        const win = Array.from({ length: nFft }, (_, i) => 0.5 * (1 - Math.cos(2 * Math.PI * i / (nFft - 1))));
+        const frames = [];
+        for (let s = 0; s + nFft <= n; s += hop) {
+          const f = new Float32Array(nFft);
+          for (let k = 0; k < nFft; k++) f[k] = x[s + k] * win[k];
+          frames.push(rfftMag(f));
+        }
+        const avgSpec = new Float64Array(nFft / 2 + 1);
+        frames.forEach((f) => { for (let k = 0; k < avgSpec.length; k++) avgSpec[k] += f[k] / Math.max(1, frames.length); });
+        return { frames, avgSpec, nFft };
+      }
+
+      function compute16BandEmbed(avgSpec) {
+        const bands = 16, vals = [];
+        for (let b = 0; b < bands; b++) {
+          const k0 = Math.floor((b / bands) * (avgSpec.length - 1)) + 1;
+          const k1 = Math.max(k0 + 1, Math.floor(((b + 1) / bands) * (avgSpec.length - 1)));
+          let s = 0; for (let k = k0; k < k1; k++) s += avgSpec[k];
+          vals.push(Math.log10(s / (k1 - k0) + 1e-4) + 4);
+        }
+        return vals;
+      }
+
+      function estimatePitchSimple(seg, sr) {
+        const n = Math.min(seg.length, 2048);
+        if (n < 512) return 0;
+        const minLag = Math.floor(sr / 360), maxLag = Math.min(Math.floor(sr / 75), Math.floor(n / 2));
+        let e0 = 0;
+        for (let i = 0; i < n; i++) e0 += seg[i] * seg[i];
+        if (e0 < 1e-6) return 0;
+        let bestLag = 0, bestR = 0;
+        for (let lag = minLag; lag < maxLag; lag++) {
+          let c = 0;
+          for (let i = 0; i < n - lag; i += 2) c += seg[i] * seg[i + lag];
+          const r = (2 * c) / e0;
+          if (r > bestR) { bestR = r; bestLag = lag; }
+        }
+        return bestR > 0.30 && bestLag > 0 ? sr / bestLag : 0;
+      }
+
+      // ---- Core Forensic Engine (6 Client-Side Pillars) ----
+      function runForensics(x, sr, name) {
+        const n = x.length, dur = n / sr;
         let peak = 0, sumSq = 0, clipped = 0, zeroRuns = 0, curZ = 0;
         for (let i = 0; i < n; i++) {
           const a = Math.abs(x[i]);
@@ -256,18 +487,10 @@
         const rms = Math.sqrt(sumSq / Math.max(1, n));
         const lufs = 20 * Math.log10(rms + 1e-9) - 0.69;
         const peakDb = 20 * Math.log10(peak + 1e-9);
+        const { frames, avgSpec, nFft } = computeSTFT(x, 140);
+        const emb16 = compute16BandEmbed(avgSpec);
 
-        // STFT Spectrogram
-        const nFft = 512, hop = Math.max(256, Math.floor((n - nFft) / 140));
-        const win = Array.from({ length: nFft }, (_, i) => 0.5 * (1 - Math.cos(2 * Math.PI * i / (nFft - 1))));
-        const frames = [];
-        for (let s = 0; s + nFft <= n; s += hop) {
-          const f = new Float32Array(nFft);
-          for (let k = 0; k < nFft; k++) f[k] = x[s + k] * win[k];
-          frames.push(rfftMag(f));
-        }
-
-        // Splice detection (250ms noise-floor jumps)
+        // 1. Noise-Floor Splice Detector
         const fWin = Math.floor(sr * 0.25), fHop = Math.floor(fWin / 2);
         const floors = [], fTimes = [];
         for (let s = 0; s + fWin <= n; s += fHop) {
@@ -288,14 +511,45 @@
             const ts = fTimes[i + 1];
             if (!splices.length || ts - splices[splices.length - 1] > 0.35) {
               splices.push(ts);
-              findings.push({ sev: 'high', title: `SPLICE DETECTED @ ${ts.toFixed(2)}s`, detail: `Background noise floor jumped by ${d.toFixed(1)} dB (${z.toFixed(1)}σ anomaly).` });
+              findings.push({ sev: 'high', cat: 'splice', title: `SPLICE DETECTED @ ${ts.toFixed(2)}s`, detail: `Background noise floor jumped by ${d.toFixed(1)} dB (${z.toFixed(1)}σ anomaly).` });
             }
           }
         });
 
-        // Codec brickwall cutoff
-        const avgSpec = new Float64Array(nFft / 2 + 1);
-        frames.forEach((f) => { for (let k = 0; k < avgSpec.length; k++) avgSpec[k] += f[k] / frames.length; });
+        // 2. Copy-Move Cloned Segment Detector
+        const cmWin = Math.floor(sr * 0.35), cmHop = Math.floor(sr * 0.05);
+        const sigPts = 80, step = Math.max(1, Math.floor(cmWin / sigPts));
+        const sigs = [];
+        for (let s = 0; s + cmWin <= n; s += cmHop) {
+          const v = new Float32Array(sigPts), sh = new Float32Array(sigPts);
+          let ss = 0;
+          for (let k = 0; k < sigPts; k++) {
+            const val = x[s + k * step];
+            v[k] = val;
+            sh[k] = x[Math.min(n - 1, s + k * step + 7)];
+            ss += val * val;
+          }
+          const r = Math.sqrt(ss / sigPts);
+          if (r < 0.008 || pearson(v, sh) > 0.88) continue;
+          sigs.push({ t: s / sr, s, r, v });
+        }
+        const clones = [];
+        for (let i = 0; i < sigs.length && clones.length < 4; i++) {
+          for (let j = i + 1; j < sigs.length && clones.length < 4; j++) {
+            if (sigs[j].t - sigs[i].t < 0.50) continue;
+            if (Math.abs(sigs[i].r - sigs[j].r) / Math.max(sigs[i].r, sigs[j].r) > 0.05) continue;
+            const c = pearson(sigs[i].v, sigs[j].v);
+            if (c >= 0.992) {
+              const dup = clones.some((cl) => Math.abs(cl.src - sigs[i].t) < 0.45 && Math.abs(cl.dst - sigs[j].t) < 0.45);
+              if (!dup) {
+                clones.push({ src: sigs[i].t, dst: sigs[j].t, dur: 0.35, corr: c });
+                findings.push({ sev: 'high', cat: 'copy_move', title: `COPY-MOVE CLONE: ${sigs[i].t.toFixed(2)}s → ${sigs[j].t.toFixed(2)}s`, detail: `Identical non-periodic segment duplicated with ${(c * 100).toFixed(2)}% waveform match.` });
+              }
+            }
+          }
+        }
+
+        // 3. Codec Brick-Wall Cutoff
         const binHz = sr / nFft;
         let refE = 0, refCnt = 0;
         for (let k = Math.floor(500 / binHz); k < Math.floor(2500 / binHz); k++) { refE += avgSpec[k]; refCnt++; }
@@ -305,142 +559,567 @@
           if (20 * Math.log10(avgSpec[k] + 1e-12) > refDb - 40) { effBw = k * binHz; break; }
         }
         const lossy = effBw < (sr / 2) * 0.72;
-        if (lossy) findings.push({ sev: 'medium', title: 'LOSSY CODEC BRICK-WALL CUTOFF', detail: `Spectral energy vanishes >40 dB above ~${effBw.toFixed(0)} Hz (Nyquist ${(sr / 2).toFixed(0)} Hz).` });
-        if (zeroRuns > 0) findings.push({ sev: 'medium', title: `DIGITAL ZERO-PADDING (${zeroRuns} RUNS)`, detail: 'Exact 0.000000 sample runs detected — inconsistent with live microphone thermal noise.' });
+        if (lossy) findings.push({ sev: 'medium', cat: 'codec', title: 'LOSSY CODEC BRICK-WALL CUTOFF', detail: `Spectral energy vanishes >40 dB above ~${effBw.toFixed(0)} Hz (Nyquist ${(sr / 2).toFixed(0)} Hz).` });
 
-        // ENF 60 Hz hum probe across 1-second windows (Hann-windowed Goertzel vs 56/64 Hz neighbors)
+        // 4. Synthetic Zero-Runs & Clipping
+        if (zeroRuns > 0) findings.push({ sev: 'medium', cat: 'synthetic', title: `DIGITAL ZERO-PADDING (${zeroRuns} RUNS)`, detail: 'Exact 0.000000 sample runs detected — inconsistent with live microphone thermal noise.' });
+        if ((clipped / Math.max(1, n)) * 100 > 0.15) findings.push({ sev: 'low', cat: 'integrity', title: `HARD DIGITAL CLIPPING (${clipped} SAMPLES)`, detail: 'Waveform peaks touch ±1.0 full scale.' });
+
+        // 5. Hann-Windowed ENF 50/60 Hz Probe
         const nSecs = Math.max(1, Math.floor(n / sr));
-        const p60Wins = [];
-        let bestRef = 1e-12;
+        const p60W = [], p50W = [];
+        let ref60 = 1e-12, ref50 = 1e-12;
         for (let s = 0; s < nSecs; s++) {
           const seg = x.subarray(s * sr, Math.min(n, (s + 1) * sr));
-          p60Wins.push(goertzel(seg, sr, 60));
-          const rSide = 0.5 * (goertzel(seg, sr, 56) + goertzel(seg, sr, 64)) + 1e-12;
-          if (rSide > bestRef) bestRef = rSide;
+          p60W.push(goertzel(seg, sr, 60));
+          p50W.push(goertzel(seg, sr, 50));
+          ref60 = Math.max(ref60, 0.5 * (goertzel(seg, sr, 56) + goertzel(seg, sr, 64)) + 1e-12);
+          ref50 = Math.max(ref50, 0.5 * (goertzel(seg, sr, 46) + goertzel(seg, sr, 54)) + 1e-12);
         }
-        const max60 = Math.max(...p60Wins);
-        const min60 = Math.min(...p60Wins);
-        const snr60 = 10 * Math.log10((max60 + 1e-12) / bestRef);
-        const enfPresent = max60 > 5e-5 && snr60 > 12;
-        const enfBroken = enfPresent && nSecs >= 2 && (max60 + 1e-12) / (min60 + 1e-12) > 10;
-        if (enfBroken) findings.push({ sev: 'high', title: '60 Hz ENF MAINS-HUM DISCONTINUITY', detail: `Strong 60 Hz grid hum (SNR ${snr60.toFixed(1)} dB) drops abruptly mid-recording!` });
-        enfPill.textContent = enfPresent ? `ENF: 60Hz (${enfBroken ? 'BROKEN!' : 'Continuous'})` : 'ENF: Not Detected';
+        const snr60 = 10 * Math.log10((Math.max(...p60W) + 1e-12) / ref60);
+        const snr50 = 10 * Math.log10((Math.max(...p50W) + 1e-12) / ref50);
+        const use60 = snr60 >= snr50;
+        const enfGrid = use60 ? '60Hz' : '50Hz';
+        const enfWins = use60 ? p60W : p50W;
+        const enfSnr = use60 ? snr60 : snr50;
+        const enfPresent = Math.max(...enfWins) > 5e-5 && enfSnr > 12;
+        const enfBroken = enfPresent && nSecs >= 2 && (Math.max(...enfWins) + 1e-12) / (Math.min(...enfWins) + 1e-12) > 10;
+        if (enfBroken) findings.push({ sev: 'high', cat: 'enf', title: `${enfGrid} ENF MAINS-HUM DISCONTINUITY`, detail: `Strong ${enfGrid} power-grid hum (SNR ${enfSnr.toFixed(1)} dB) drops abruptly mid-recording!` });
 
         let score = 100;
-        findings.forEach((f) => { score -= f.sev === 'high' ? 28 : 16; });
-        score = Math.max(12, score);
+        findings.forEach((f) => { score -= f.sev === 'high' ? 28 : f.sev === 'medium' ? 16 : 6; });
+        score = Math.max(10, score);
         const risk = score >= 80 ? 'LOW RISK' : score >= 50 ? 'MODERATE RISK' : 'HIGH RISK';
-        verdictBadge.textContent = `Authenticity: ${score} / 100 · ${risk}`;
-        verdictBadge.className = 'pill ' + (score >= 80 ? 'green' : score >= 50 ? 'gold' : 'coral');
-        metaPill.textContent = `${(sr / 1000).toFixed(1)} kHz · ${dur.toFixed(2)}s`;
-        bwPill.textContent = `Effective BW ~${(effBw / 1000).toFixed(2)} kHz`;
-        contentPill.textContent = lossy ? 'Bandwidth-Limited' : 'Broadband Audio';
 
-        metricsBox.innerHTML = [
-          { k: 'Authenticity', v: `${score} / 100` },
-          { k: 'Loudness', v: `${lufs.toFixed(1)} LUFS` },
-          { k: 'Peak Level', v: `${peakDb.toFixed(1)} dBFS` },
-          { k: 'Splices Found', v: splices.length ? splices.map((s) => s.toFixed(2) + 's').join(', ') : 'None' },
-          { k: 'Digital Zero Runs', v: String(zeroRuns) },
-          { k: 'Eff. Bandwidth', v: `${(effBw / 1000).toFixed(2)} kHz` },
+        return {
+          name, sr, dur, lufs, peakDb, clipped, zeroRuns, effBw, lossy,
+          splices, clones, findings, score, risk, frames, avgSpec, nFft, emb16,
+          enf: { present: enfPresent, grid: enfGrid, broken: enfBroken, snr: enfSnr },
+        };
+      }
+
+      // ---- Synthetic Generators ----
+      function makeSignal(name) {
+        const sr = 16000, dur = 3.0, n = sr * dur;
+        const x = new Float32Array(n);
+        let seed = 42;
+        const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) * 2 - 1; };
+
+        for (let i = 0; i < n; i++) {
+          const t = i / sr;
+          const vibrato = 1 + 0.015 * Math.sin(2 * Math.PI * 5.2 * t);
+          const f0 = 185 * vibrato;
+          const voice = 0.28 * Math.sin(2 * Math.PI * f0 * t)
+            + 0.14 * Math.sin(2 * Math.PI * f0 * 2 * t)
+            + 0.08 * Math.sin(2 * Math.PI * f0 * 5 * t)
+            + 0.04 * Math.sin(2 * Math.PI * 3400 * t)
+            + 0.025 * Math.sin(2 * Math.PI * 6400 * t);
+
+          if (name === 'clean') {
+            x[i] = voice * (0.65 + 0.35 * Math.sin(2 * Math.PI * 1.4 * t)) + rand() * 0.012;
+          } else if (name === 'spliced') {
+            const syll = (t % 0.25) < 0.13 ? Math.sin(Math.PI * ((t % 0.25) / 0.13)) : 0.0;
+            const noise = t < 1.5 ? 0.0018 : 0.065;
+            x[i] = voice * 0.85 * syll + rand() * noise;
+          } else if (name === 'copymove') {
+            // Non-periodic broadband speech-like texture + cloned 0.45s word pasted from 0.30s -> 1.90s
+            const syll = (t % 0.6) < 0.42 ? Math.sin(Math.PI * ((t % 0.6) / 0.42)) : 0.12;
+            const sweep = 160 + 55 * Math.sin(2 * Math.PI * 0.9 * t);
+            x[i] = (0.26 * Math.sin(2 * Math.PI * sweep * t) + 0.12 * rand()) * syll;
+          } else if (name === 'lossy') {
+            x[i] = (0.32 * Math.sin(2 * Math.PI * f0 * t) + 0.16 * Math.sin(2 * Math.PI * 740 * t) + 0.09 * Math.sin(2 * Math.PI * 1850 * t));
+          } else {
+            if ((t > 0.7 && t < 0.92) || (t > 2.0 && t < 2.22)) x[i] = 0.0;
+            else x[i] = 0.32 * Math.sin(2 * Math.PI * 220 * t) + (t < 1.5 ? 0.085 * Math.sin(2 * Math.PI * 60 * t) : 0.0) + rand() * 0.004;
+          }
+        }
+        if (name === 'copymove') {
+          const src = Math.floor(0.30 * sr), dst = Math.floor(1.90 * sr), len = Math.floor(0.45 * sr);
+          for (let k = 0; k < len; k++) x[dst + k] = x[src + k];
+        }
+        if (name === 'lossy') {
+          for (let pass = 0; pass < 4; pass++) {
+            for (let i = 1; i < n; i++) x[i] = x[i - 1] + 0.36 * (x[i] - x[i - 1]);
+          }
+        }
+        return { samples: x, sr };
+      }
+
+      // ---- Render Tab 1 ----
+      function renderStudio() {
+        const rep = runForensics(currentSamples, currentSR, currentName);
+        lastReport = rep;
+
+        const vb = $('verdictBadge');
+        vb.textContent = `Authenticity: ${rep.score} / 100 · ${rep.risk}`;
+        vb.className = 'pill ' + (rep.score >= 80 ? 'green' : rep.score >= 50 ? 'gold' : 'coral');
+        $('metaPill').textContent = `${(rep.sr / 1000).toFixed(1)} kHz · ${rep.dur.toFixed(2)}s`;
+        $('bwPill').textContent = `Effective BW ~${(rep.effBw / 1000).toFixed(2)} kHz`;
+        $('contentPill').textContent = rep.lossy ? 'Bandwidth-Limited' : 'Broadband Audio';
+        $('enfPill').textContent = rep.enf.present ? `ENF: ${rep.enf.grid} (${rep.enf.broken ? 'BROKEN!' : 'Continuous'})` : 'ENF: Not Detected';
+
+        $('metricsBox').innerHTML = [
+          { k: 'Authenticity', v: `${rep.score} / 100` },
+          { k: 'Loudness', v: `${rep.lufs.toFixed(1)} LUFS` },
+          { k: 'Peak Level', v: `${rep.peakDb.toFixed(1)} dBFS` },
+          { k: 'Splices Found', v: rep.splices.length ? rep.splices.map((s) => s.toFixed(2) + 's').join(', ') : 'None' },
+          { k: 'Copy-Move Clones', v: String(rep.clones.length) },
+          { k: 'Digital Zero Runs', v: String(rep.zeroRuns) },
         ].map((m) => `<div class="m-chip"><div class="m-k">${m.k}</div><div class="m-v">${m.v}</div></div>`).join('');
 
-        findingsBox.innerHTML = findings.length
-          ? findings.map((f) => `<div class="finding ${f.sev}"><strong>${f.title}</strong>${f.detail}</div>`).join('')
-          : `<div class="finding low"><strong>ALL 5 FORENSIC PILLARS CLEAN</strong>No abrupt noise-floor splices, brick-wall codec cutoffs, digital zero-runs, or ENF hum breaks detected.</div>`;
+        $('findingsBox').innerHTML = rep.findings.length
+          ? rep.findings.map((f) => `<div class="finding ${f.sev}"><strong>${f.title}</strong>${f.detail}</div>`).join('')
+          : `<div class="finding low"><strong>ALL FORENSIC PILLARS CLEAN</strong>No splices, copy-move clones, brick-wall codec cutoffs, digital zero-runs, or ENF hum discontinuities detected.</div>`;
 
-        // Draw Waveform + Splice Lines
-        const wv = prep(waveCvs);
+        // Waveform + Splice Lines + Copy-Move Brackets
+        const wv = prep($('waveCanvas'));
         wv.ctx.fillStyle = '#040710'; wv.ctx.fillRect(0, 0, wv.w, wv.h);
+        // Shade copy-move source/clone spans
+        rep.clones.forEach((cl) => {
+          const x1 = (cl.src / rep.dur) * wv.w, x2 = (cl.dst / rep.dur) * wv.w, bw = (cl.dur / rep.dur) * wv.w;
+          wv.ctx.fillStyle = 'rgba(179,136,235,0.22)';
+          wv.ctx.fillRect(x1, 0, bw, wv.h);
+          wv.ctx.fillRect(x2, 0, bw, wv.h);
+          wv.ctx.strokeStyle = '#b388eb'; wv.ctx.lineWidth = 1.6;
+          wv.ctx.strokeRect(x1, 2, bw, wv.h - 4);
+          wv.ctx.strokeRect(x2, 2, bw, wv.h - 4);
+          wv.ctx.fillStyle = '#b388eb'; wv.ctx.font = '600 10.5px "JetBrains Mono", monospace';
+          wv.ctx.fillText(`SRC ${cl.src.toFixed(2)}s`, x1 + 4, 15);
+          wv.ctx.fillText(`CLONE ${cl.dst.toFixed(2)}s`, Math.min(wv.w - 92, x2 + 4), 15);
+        });
         wv.ctx.strokeStyle = 'rgba(148,163,184,0.2)'; wv.ctx.beginPath(); wv.ctx.moveTo(0, wv.h / 2); wv.ctx.lineTo(wv.w, wv.h / 2); wv.ctx.stroke();
         wv.ctx.strokeStyle = '#58c4dd'; wv.ctx.lineWidth = 1.4; wv.ctx.beginPath();
-        const step = Math.max(1, Math.floor(n / wv.w));
+        const step = Math.max(1, Math.floor(currentSamples.length / wv.w));
         for (let px = 0; px < wv.w; px++) {
-          const idx = Math.min(n - 1, px * step);
+          const idx = Math.min(currentSamples.length - 1, px * step);
           let mn = 0, mx = 0;
-          for (let k = 0; k < step && idx + k < n; k++) { const v = x[idx + k]; if (v < mn) mn = v; if (v > mx) mx = v; }
+          for (let k = 0; k < step && idx + k < currentSamples.length; k++) { const v = currentSamples[idx + k]; if (v < mn) mn = v; if (v > mx) mx = v; }
           wv.ctx.moveTo(px, wv.h * 0.5 - mx * wv.h * 0.44);
           wv.ctx.lineTo(px, wv.h * 0.5 - mn * wv.h * 0.44);
         }
         wv.ctx.stroke();
-        splices.forEach((ts, idx) => {
-          const sx = (ts / dur) * wv.w;
+        rep.splices.forEach((ts, idx) => {
+          const sx = (ts / rep.dur) * wv.w;
           wv.ctx.strokeStyle = '#fc6255'; wv.ctx.lineWidth = 2.4; wv.ctx.setLineDash([5, 4]);
           wv.ctx.beginPath(); wv.ctx.moveTo(sx, 0); wv.ctx.lineTo(sx, wv.h); wv.ctx.stroke();
           wv.ctx.setLineDash([]);
           wv.ctx.fillStyle = '#fc6255'; wv.ctx.font = '600 11px "JetBrains Mono", monospace';
-          wv.ctx.fillText(`✂ Splice @ ${ts.toFixed(2)}s`, Math.min(wv.w - 115, sx + 6), 18 + (idx % 2) * 16);
+          wv.ctx.fillText(`✂ Splice @ ${ts.toFixed(2)}s`, Math.min(wv.w - 118, sx + 6), 18 + (idx % 2) * 16);
         });
 
-        // Draw Spectrogram
-        const sp = prep(specCvs);
+        // STFT Spectrogram
+        const sp = prep($('specCanvas'));
         sp.ctx.fillStyle = '#040710'; sp.ctx.fillRect(0, 0, sp.w, sp.h);
-        const colW = sp.w / Math.max(1, frames.length);
-        const nBins = nFft / 2;
-        const rowH = sp.h / nBins;
-        frames.forEach((f, ti) => {
+        const colW = sp.w / Math.max(1, rep.frames.length), nBins = rep.nFft / 2, rowH = sp.h / nBins;
+        rep.frames.forEach((f, ti) => {
           for (let b = 0; b < nBins; b++) {
             const db = 20 * Math.log10(f[b] + 1e-6);
             const norm = Math.max(0, Math.min(1, (db + 55) / 72));
             if (norm < 0.05) continue;
-            const r = Math.round(norm > 0.6 ? 255 : norm * 160);
-            const g = Math.round(norm * 220);
-            const bl = Math.round(80 + (1 - Math.abs(norm - 0.45)) * 175);
-            sp.ctx.fillStyle = `rgb(${r},${g},${bl})`;
+            sp.ctx.fillStyle = `rgb(${Math.round(norm > 0.6 ? 255 : norm * 160)},${Math.round(norm * 220)},${Math.round(80 + (1 - Math.abs(norm - 0.45)) * 175)})`;
             sp.ctx.fillRect(ti * colW, sp.h - (b + 1) * rowH, Math.ceil(colW), Math.ceil(rowH));
           }
         });
-        if (lossy) {
-          const cy = sp.h * (1 - effBw / (sr / 2));
+        if (rep.lossy) {
+          const cy = sp.h * (1 - rep.effBw / (rep.sr / 2));
           sp.ctx.strokeStyle = '#f0c419'; sp.ctx.lineWidth = 2; sp.ctx.setLineDash([6, 4]);
           sp.ctx.beginPath(); sp.ctx.moveTo(0, cy); sp.ctx.lineTo(sp.w, cy); sp.ctx.stroke(); sp.ctx.setLineDash([]);
           sp.ctx.fillStyle = '#f0c419'; sp.ctx.font = '600 11px "JetBrains Mono", monospace';
-          sp.ctx.fillText(`Brick-Wall Cutoff ~${(effBw / 1000).toFixed(2)} kHz`, 10, Math.max(16, cy - 6));
+          sp.ctx.fillText(`Brick-Wall Cutoff ~${(rep.effBw / 1000).toFixed(2)} kHz`, 10, Math.max(16, cy - 6));
         }
 
-        // Draw 12-band Mel/Chroma Embedding Bars
-        const em = prep(embCvs);
+        // Embedding Bars
+        const em = prep($('embCanvas'));
         em.ctx.fillStyle = '#040710'; em.ctx.fillRect(0, 0, em.w, em.h);
-        const bands = 16;
-        const bw = (em.w - 32) / bands;
-        const vals = [];
-        for (let b = 0; b < bands; b++) {
-          const k0 = Math.floor((b / bands) * (avgSpec.length - 1)) + 1;
-          const k1 = Math.max(k0 + 1, Math.floor(((b + 1) / bands) * (avgSpec.length - 1)));
-          let s = 0; for (let k = k0; k < k1; k++) s += avgSpec[k];
-          vals.push(Math.log10(s / (k1 - k0) + 1e-4) + 4);
-        }
-        const maxV = Math.max(1, ...vals);
-        vals.forEach((v, i) => {
-          const hBar = Math.max(4, (v / maxV) * (em.h - 34));
+        const bw = (em.w - 32) / rep.emb16.length, maxV = Math.max(1, ...rep.emb16);
+        rep.emb16.forEach((v, i) => {
+          const hBar = Math.max(4, (v / maxV) * (em.h - 28));
           em.ctx.fillStyle = i % 2 === 0 ? '#58c4dd' : '#b388eb';
-          em.ctx.fillRect(16 + i * bw + 3, em.h - 20 - hBar, bw - 6, hBar);
+          em.ctx.fillRect(16 + i * bw + 3, em.h - 14 - hBar, bw - 6, hBar);
         });
       }
 
-      document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => synthPreset(b.dataset.preset)));
-      document.getElementById('fileInput').addEventListener('change', async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
+      // ---- Tab 2: A/B Forensic Diff ----
+      function loadDemoDiff() {
+        const sr = 16000, n = sr * 3;
+        const a = makeSignal('clean').samples;
+        const b = new Float32Array(a);
+        // Tamper Track B between 1.35s and 2.15s with noise injection + harmonic shift
+        let seed = 777;
+        const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) * 2 - 1; };
+        for (let i = Math.floor(1.35 * sr); i < Math.floor(2.15 * sr); i++) {
+          const t = i / sr;
+          b[i] = 0.25 * Math.sin(2 * Math.PI * 310 * t) + 0.14 * Math.sin(2 * Math.PI * 2400 * t) + rand() * 0.08;
+        }
+        diffA = { samples: a, sr, name: 'Original (Clean Studio)' };
+        diffB = { samples: b, sr, name: 'Suspect (Tampered 1.35s–2.15s)' };
+        renderDiff();
+      }
+
+      function renderDiff() {
+        if (!diffA.samples.length || !diffB.samples.length) return;
+        const rA = runForensics(diffA.samples, diffA.sr, diffA.name);
+        const rB = runForensics(diffB.samples, diffB.sr, diffB.name);
+        const sim = cosineSim(rA.emb16, rB.emb16);
+
+        const nF = Math.min(rA.frames.length, rB.frames.length);
+        const nBins = Math.min(rA.nFft / 2, rB.nFft / 2);
+        let maxDiffDb = 0, alteredCols = 0;
+        const diffCols = [];
+        for (let t = 0; t < nF; t++) {
+          const col = new Float32Array(nBins);
+          let colMax = 0;
+          for (let b = 0; b < nBins; b++) {
+            const dA = 20 * Math.log10(rA.frames[t][b] + 1e-6);
+            const dB = 20 * Math.log10(rB.frames[t][b] + 1e-6);
+            const dd = Math.abs(dB - dA);
+            col[b] = dd;
+            if (dd > colMax) colMax = dd;
+            if (dd > maxDiffDb) maxDiffDb = dd;
+          }
+          if (colMax > 14) alteredCols++;
+          diffCols.push(col);
+        }
+        const alteredPct = (alteredCols / Math.max(1, nF)) * 100;
+        $('diffLabelsPill').textContent = `${diffA.name} vs ${diffB.name}`;
+        const vp = $('diffVerdictPill');
+        vp.textContent = alteredPct > 5 ? `DIVERGENCE DETECTED (${alteredPct.toFixed(0)}% frames altered)` : 'SIGNALS NEAR-IDENTICAL';
+        vp.className = 'pill ' + (alteredPct > 5 ? 'coral' : 'green');
+
+        $('diffMetricsBox').innerHTML = [
+          { k: 'Embedding Cosine Sim', v: sim.toFixed(4) },
+          { k: 'Track A Score', v: `${rA.score} / 100` },
+          { k: 'Track B Score', v: `${rB.score} / 100` },
+          { k: 'Altered Time Frames', v: `${alteredPct.toFixed(1)}%` },
+          { k: 'Peak Spectral Delta', v: `${maxDiffDb.toFixed(1)} dB` },
+        ].map((m) => `<div class="m-chip"><div class="m-k">${m.k}</div><div class="m-v">${m.v}</div></div>`).join('');
+
+        // Dual Overlay Waveform
+        const dw = prep($('diffWaveCanvas'));
+        dw.ctx.fillStyle = '#040710'; dw.ctx.fillRect(0, 0, dw.w, dw.h);
+        const drawOverlay = (arr, color, alpha) => {
+          dw.ctx.strokeStyle = color; dw.ctx.globalAlpha = alpha; dw.ctx.lineWidth = 1.3; dw.ctx.beginPath();
+          const st = Math.max(1, Math.floor(arr.length / dw.w));
+          for (let px = 0; px < dw.w; px++) {
+            const idx = Math.min(arr.length - 1, px * st);
+            let mn = 0, mx = 0;
+            for (let k = 0; k < st && idx + k < arr.length; k++) { const v = arr[idx + k]; if (v < mn) mn = v; if (v > mx) mx = v; }
+            dw.ctx.moveTo(px, dw.h * 0.5 - mx * dw.h * 0.44);
+            dw.ctx.lineTo(px, dw.h * 0.5 - mn * dw.h * 0.44);
+          }
+          dw.ctx.stroke();
+        };
+        drawOverlay(diffA.samples, '#58c4dd', 0.85);
+        drawOverlay(diffB.samples, '#fc6255', 0.65);
+        dw.ctx.globalAlpha = 1;
+
+        // Difference Spectrogram
+        const ds = prep($('diffSpecCanvas'));
+        ds.ctx.fillStyle = '#040710'; ds.ctx.fillRect(0, 0, ds.w, ds.h);
+        const cw = ds.w / Math.max(1, nF), rh = ds.h / nBins;
+        diffCols.forEach((col, ti) => {
+          for (let b = 0; b < nBins; b++) {
+            const norm = Math.min(1, col[b] / 36);
+            if (norm < 0.08) continue;
+            ds.ctx.fillStyle = `rgb(${Math.round(norm * 255)},${Math.round(norm > 0.5 ? (norm - 0.3) * 260 : 40)},${Math.round(40 + (1 - norm) * 60)})`;
+            ds.ctx.fillRect(ti * cw, ds.h - (b + 1) * rh, Math.ceil(cw), Math.ceil(rh));
+          }
+        });
+      }
+
+      // ---- Tab 3: Offline Speaker Diarization & Audio RAG ----
+      function loadDialogueDemo() {
+        const sr = 16000, dur = 4.4, n = Math.floor(sr * dur);
+        const x = new Float32Array(n);
+        let seed = 101;
+        const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) * 2 - 1; };
+        const turns = [
+          { s: 0.15, e: 1.05, f0: 132, synthetic: false },
+          { s: 1.25, e: 2.15, f0: 255, synthetic: true },
+          { s: 2.35, e: 3.15, f0: 136, synthetic: false },
+          { s: 3.35, e: 4.20, f0: 252, synthetic: true },
+        ];
+        let phaseOrg = 0;
+        for (let i = 0; i < n; i++) {
+          const t = i / sr;
+          let val = rand() * 0.0012;
+          for (const tr of turns) {
+            if (t >= tr.s && t <= tr.e) {
+              if (tr.synthetic) {
+                // Robotic monotone + digital zero gap inside Speaker 2
+                if (t > tr.s + 0.35 && t < tr.s + 0.42) { val = 0.0; }
+                else val = 0.34 * Math.sin(2 * Math.PI * tr.f0 * t) + 0.15 * Math.sin(2 * Math.PI * tr.f0 * 2 * t);
+              } else {
+                const fInst = tr.f0 * (1 + 0.022 * Math.sin(2 * Math.PI * 4.8 * t));
+                phaseOrg += (2 * Math.PI * fInst) / sr;
+                val = 0.30 * Math.sin(phaseOrg) + 0.18 * Math.sin(2 * phaseOrg) + 0.08 * Math.sin(3 * phaseOrg) + rand() * 0.006;
+              }
+            }
+          }
+          x[i] = val;
+        }
+        diarData = { samples: x, sr, name: '2speaker_dialogue_demo.wav' };
+        renderDiarization();
+      }
+
+      function renderDiarization() {
+        const x = diarData.samples, sr = diarData.sr, n = x.length, dur = n / sr;
+        if (!n) return;
+        // Energy VAD (20ms frames; preserve crisp 100ms+ speaker handoffs)
+        const fl = Math.floor(sr * 0.02), thresh = 0.022;
+        const segs = [];
+        let inS = false, s0 = 0;
+        for (let i = 0; i < n; i += fl) {
+          let ss = 0; const end = Math.min(n, i + fl);
+          for (let k = i; k < end; k++) ss += x[k] * x[k];
+          const rms = Math.sqrt(ss / Math.max(1, end - i));
+          if (rms >= thresh && !inS) { inS = true; s0 = i; }
+          else if (rms < thresh && inS) { inS = false; segs.push({ s: s0 / sr, e: i / sr }); }
+        }
+        if (inS) segs.push({ s: s0 / sr, e: n / sr });
+        const merged = [];
+        segs.forEach((sg) => {
+          if (merged.length && sg.s - merged[merged.length - 1].e < 0.09) merged[merged.length - 1].e = sg.e;
+          else if (sg.e - sg.s >= 0.18) merged.push({ ...sg });
+        });
+
+        // Feature extraction per turn (F0 + zero-runs) and 2-cluster split on pitch gap
+        const enriched = merged.map((sg) => {
+          const sub = x.subarray(Math.floor(sg.s * sr), Math.floor(sg.e * sr));
+          const f0 = estimatePitchSimple(sub, sr);
+          let zR = 0, cz = 0;
+          for (let k = 0; k < sub.length; k++) { if (sub[k] === 0) { cz++; if (cz === 48) zR++; } else cz = 0; }
+          const { avgSpec } = computeSTFT(sub, 30);
+          return { ...sg, f0, zR, emb: compute16BandEmbed(avgSpec) };
+        });
+
+        const pitches = enriched.map((t) => t.f0).filter((p) => p > 50);
+        const minP = Math.min(...pitches, 100), maxP = Math.max(...pitches, 100);
+        const multiSpk = (maxP - minP) > 45;
+        const midP = 0.5 * (minP + maxP);
+        enriched.forEach((t) => {
+          t.spk = !multiSpk ? 0 : (t.f0 <= midP ? 0 : 1);
+          t.status = t.zR > 0 ? 'SUSPICIOUS (Zero-Padding)' : 'ORGANIC';
+        });
+
+        const colors = ['#58c4dd', '#b388eb', '#83c167', '#f0c419'];
+        const bar = $('timelineBar');
+        bar.innerHTML = '';
+        enriched.forEach((t) => {
+          const div = document.createElement('div');
+          div.className = 'turn-block';
+          div.style.left = `${(t.s / dur) * 100}%`;
+          div.style.width = `${Math.max(3, ((t.e - t.s) / dur) * 100)}%`;
+          div.style.background = colors[t.spk % colors.length];
+          div.textContent = `S${t.spk + 1} (${t.f0 ? Math.round(t.f0) + 'Hz' : '—'})`;
+          div.title = `Click to play Speaker ${t.spk + 1} [${t.s.toFixed(2)}s – ${t.e.toFixed(2)}s]`;
+          div.addEventListener('click', () => { playBuffer(x, sr, t.s, t.e); toast(`Playing Speaker ${t.spk + 1} (${t.s.toFixed(2)}s–${t.e.toFixed(2)}s)`); });
+          bar.appendChild(div);
+        });
+
+        const spkIds = [...new Set(enriched.map((t) => t.spk))].sort();
+        const totalTalk = enriched.reduce((a, b) => a + (b.e - b.s), 0) || 1;
+        $('diarCountPill').textContent = `${spkIds.length} Speaker(s) · ${enriched.length} Turns`;
+        $('diarSummaryPill').textContent = `${diarData.name} (${dur.toFixed(2)}s)`;
+
+        $('spkGrid').innerHTML = spkIds.map((id) => {
+          const ts = enriched.filter((t) => t.spk === id);
+          const talk = ts.reduce((a, b) => a + (b.e - b.s), 0);
+          const share = (talk / totalTalk) * 100;
+          const meanF0 = ts.reduce((a, b) => a + b.f0, 0) / Math.max(1, ts.length);
+          const zTotal = ts.reduce((a, b) => a + b.zR, 0);
+          const susp = zTotal > 0;
+          return `<div class="spk-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="color:${colors[id % colors.length]}">Speaker ${id + 1}</strong>
+              <span class="pill ${susp ? 'coral' : 'green'}">${susp ? 'SUSPICIOUS' : 'ORGANIC'}</span>
+            </div>
+            <div class="spk-bar-bg"><div class="spk-bar-fill" style="width:${share.toFixed(1)}%;background:${colors[id % colors.length]}"></div></div>
+            <div style="font-size:12px;color:var(--muted);font-family:'JetBrains Mono',monospace;">
+              Talk: ${talk.toFixed(2)}s (${share.toFixed(1)}%) · Turns: ${ts.length}<br/>
+              Mean F0: ${meanF0.toFixed(0)} Hz · Zero-Runs: ${zTotal}
+            </div>
+          </div>`;
+        }).join('');
+
+        // Audio RAG 0.75s chunk ranking vs Turn 1
+        const refEmb = enriched.length ? enriched[0].emb : compute16BandEmbed(computeSTFT(x, 40).avgSpec);
+        const chunkLen = Math.floor(sr * 0.75), hop = Math.floor(sr * 0.5);
+        const chunks = [];
+        for (let s = 0; s + chunkLen <= n; s += hop) {
+          const sub = x.subarray(s, s + chunkLen);
+          const emb = compute16BandEmbed(computeSTFT(sub, 20).avgSpec);
+          chunks.push({ s: s / sr, e: (s + chunkLen) / sr, sim: cosineSim(refEmb, emb) });
+        }
+        chunks.sort((a, b) => b.sim - a.sim);
+        const rl = $('ragList');
+        rl.innerHTML = '';
+        chunks.slice(0, 6).forEach((ch, idx) => {
+          const row = document.createElement('div');
+          row.className = 'rag-row';
+          row.innerHTML = `<span>#${idx + 1} · [${ch.s.toFixed(2)}s – ${ch.e.toFixed(2)}s]</span><span style="color:var(--cyan)">Cosine Sim: ${ch.sim.toFixed(4)}</span><span class="pill">▶ Play Chunk</span>`;
+          row.addEventListener('click', () => playBuffer(x, sr, ch.s, ch.e));
+          rl.appendChild(row);
+        });
+      }
+
+      // ---- Exports (JSON / Markdown / PNG Evidence Card) ----
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      $('exportJsonBtn').addEventListener('click', () => {
+        if (!lastReport) return;
+        const clean = { ...lastReport, frames: undefined, avgSpec: undefined };
+        downloadBlob(new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' }), 'djpython_forensics.json');
+        toast('Exported djpython_forensics.json');
+      });
+
+      $('exportMdBtn').addEventListener('click', () => {
+        if (!lastReport) return;
+        const r = lastReport;
+        const md = [
+          `# DjPython v2.2 Audio Forensics Report — ${r.name}`,
+          '',
+          `- **Authenticity Score:** ${r.score} / 100 (${r.risk})`,
+          `- **Format:** ${(r.sr / 1000).toFixed(1)} kHz · ${r.dur.toFixed(2)}s · Effective BW ~${(r.effBw / 1000).toFixed(2)} kHz`,
+          `- **Loudness:** ${r.lufs.toFixed(1)} LUFS · Peak ${r.peakDb.toFixed(1)} dBFS`,
+          `- **Splices:** ${r.splices.length ? r.splices.map((s) => s.toFixed(2) + 's').join(', ') : 'None'}`,
+          `- **Copy-Move Clones:** ${r.clones.length} · **Digital Zero Runs:** ${r.zeroRuns}`,
+          '',
+          '## Findings',
+          ...(r.findings.length ? r.findings.map((f) => `- **[${f.sev.toUpperCase()}] ${f.title}** — ${f.detail}`) : ['- All forensic pillars clean.']),
+        ].join('\n');
+        downloadBlob(new Blob([md], { type: 'text/markdown' }), 'djpython_forensics.md');
+        toast('Exported djpython_forensics.md');
+      });
+
+      $('exportPngBtn').addEventListener('click', () => {
+        if (!lastReport) return;
+        const r = lastReport;
+        const out = document.createElement('canvas');
+        out.width = 1200; out.height = 760;
+        const ctx = out.getContext('2d');
+        ctx.fillStyle = '#050810'; ctx.fillRect(0, 0, 1200, 760);
+        ctx.fillStyle = '#0b1120'; ctx.fillRect(24, 24, 1152, 86);
+        ctx.fillStyle = '#58c4dd'; ctx.font = '700 22px Inter, sans-serif';
+        ctx.fillText(`DjPython v2.2 Forensic Evidence Card — ${r.name}`, 44, 62);
+        ctx.fillStyle = r.score >= 80 ? '#83c167' : r.score >= 50 ? '#f0c419' : '#fc6255';
+        ctx.font = '700 16px monospace';
+        ctx.fillText(`AUTHENTICITY: ${r.score}/100 (${r.risk})  |  ${(r.sr / 1000).toFixed(1)} kHz · ${r.dur.toFixed(2)}s · BW ~${(r.effBw / 1000).toFixed(2)} kHz`, 44, 92);
+        ctx.drawImage($('waveCanvas'), 24, 130, 1152, 220);
+        ctx.drawImage($('specCanvas'), 24, 370, 1152, 240);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '600 14px monospace';
+        const lines = r.findings.length ? r.findings.slice(0, 4).map((f) => `• [${f.sev.toUpperCase()}] ${f.title}: ${f.detail}`) : ['• ALL FORENSIC PILLARS CLEAN'];
+        lines.forEach((ln, i) => ctx.fillText(ln.slice(0, 118), 32, 646 + i * 26));
+        out.toBlob((blob) => { if (blob) { downloadBlob(blob, 'djpython_evidence_card.png'); toast('Downloaded Evidence PNG Card'); } });
+      });
+
+      // ---- Live Microphone Recorder ----
+      let micStream = null, micRec = null, micChunks = [];
+      $('micBtn').addEventListener('click', async () => {
+        const btn = $('micBtn');
+        if (micRec && micRec.state === 'recording') {
+          micRec.stop();
+          btn.classList.remove('recording');
+          btn.textContent = '🎙️ Record Mic';
+          return;
+        }
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          micChunks = [];
+          micRec = new MediaRecorder(micStream);
+          micRec.ondataavailable = (e) => { if (e.data.size > 0) micChunks.push(e.data); };
+          micRec.onstop = async () => {
+            micStream.getTracks().forEach((t) => t.stop());
+            const blob = new Blob(micChunks, { type: micRec.mimeType || 'audio/webm' });
+            const AC = window.AudioContext || window.webkitAudioContext;
+            audioCtx = audioCtx || new AC();
+            const decoded = await audioCtx.decodeAudioData(await blob.arrayBuffer());
+            currentSamples = decoded.getChannelData(0);
+            currentSR = decoded.sampleRate;
+            currentName = 'live_mic_capture.wav';
+            renderStudio();
+            toast('Live microphone audio analyzed!');
+          };
+          micRec.start();
+          btn.classList.add('recording');
+          btn.textContent = '⏹ Stop Mic';
+          toast('Recording live mic… click Stop Mic when ready');
+        } catch (err) {
+          toast('Mic permission denied or unavailable in this browser.');
+        }
+      });
+
+      // ---- File Uploads & Drag-and-Drop ----
+      async function decodeFile(file) {
         const AC = window.AudioContext || window.webkitAudioContext;
         audioCtx = audioCtx || new AC();
         const buf = await audioCtx.decodeAudioData(await file.arrayBuffer());
-        currentSamples = buf.getChannelData(0);
-        currentSR = buf.sampleRate;
-        analyzeAndRender();
+        return { samples: buf.getChannelData(0), sr: buf.sampleRate, name: file.name };
+      }
+
+      $('fileInput').addEventListener('change', async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        const d = await decodeFile(f);
+        currentSamples = d.samples; currentSR = d.sr; currentName = d.name;
+        renderStudio(); toast(`Analyzed ${d.name}`);
       });
-      playBtn.addEventListener('click', () => {
-        if (!currentSamples.length) return;
-        const AC = window.AudioContext || window.webkitAudioContext;
-        audioCtx = audioCtx || new AC();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        const buf = audioCtx.createBuffer(1, currentSamples.length, currentSR);
-        buf.copyToChannel(currentSamples, 0);
-        const src = audioCtx.createBufferSource();
-        src.buffer = buf; src.connect(audioCtx.destination); src.start();
+      $('diffInputA').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; diffA = await decodeFile(f); renderDiff(); });
+      $('diffInputB').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; diffB = await decodeFile(f); renderDiff(); });
+
+      window.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drag-over'); });
+      window.addEventListener('dragleave', () => document.body.classList.remove('drag-over'));
+      window.addEventListener('drop', async (e) => {
+        e.preventDefault(); document.body.classList.remove('drag-over');
+        const f = e.dataTransfer.files[0]; if (!f) return;
+        const d = await decodeFile(f);
+        currentSamples = d.samples; currentSR = d.sr; currentName = d.name;
+        renderStudio(); toast(`Dropped & analyzed ${d.name}`);
       });
 
-      synthPreset('spliced');
+      // ---- Wiring Tabs & Buttons ----
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+          btn.classList.add('active');
+          $('tab-' + btn.dataset.tab).classList.add('active');
+          if (btn.dataset.tab === 'diff') renderDiff();
+          if (btn.dataset.tab === 'diarize') renderDiarization();
+          if (btn.dataset.tab === 'studio') renderStudio();
+        });
+      });
+
+      document.querySelectorAll('[data-preset]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const p = b.dataset.preset;
+          const sig = makeSignal(p);
+          currentSamples = sig.samples; currentSR = sig.sr; currentName = `${p}_preset.wav`;
+          renderStudio();
+        });
+      });
+
+      $('playBtn').addEventListener('click', () => playBuffer(currentSamples, currentSR));
+      $('playABtn').addEventListener('click', () => playBuffer(diffA.samples, diffA.sr));
+      $('playBBtn').addEventListener('click', () => playBuffer(diffB.samples, diffB.sr));
+      $('demoDiffBtn').addEventListener('click', () => { loadDemoDiff(); toast('Loaded A/B tamper comparison pair'); });
+      $('demoDialogueBtn').addEventListener('click', () => { loadDialogueDemo(); toast('Loaded 2-speaker organic vs synthetic dialogue'); });
+      $('diarizeCurrentBtn').addEventListener('click', () => {
+        diarData = { samples: currentSamples, sr: currentSR, name: currentName };
+        renderDiarization();
+        toast('Diarized active studio track');
+      });
+
+      // Initial state
+      const initSig = makeSignal('spliced');
+      currentSamples = initSig.samples; currentSR = initSig.sr; currentName = 'spliced_preset.wav';
+      renderStudio();
+      loadDemoDiff();
+      loadDialogueDemo();
     })();
   </script>
 </body>

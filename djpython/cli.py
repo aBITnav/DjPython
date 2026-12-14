@@ -9,6 +9,8 @@ from typing import Sequence
 
 from djpython import __version__
 from djpython.ai_providers import understand_audio
+from djpython.batch import audit_directory
+from djpython.diarization import diarize_audio
 from djpython.dsp import (
     available_decoders,
     highpass_filter,
@@ -22,6 +24,7 @@ from djpython.embeddings import AudioVectorIndex, compare_audio, embed_audio
 from djpython.forensics import audit_audio
 from djpython.insights import analyze_audio
 from djpython.mcp_server import serve_stdio
+from djpython.watermark import sign_audio, verify_audio
 
 
 def _require_mixer():
@@ -66,15 +69,45 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("file_b", help="Second WAV path.")
     p_cmp.add_argument("--json", "--agent", action="store_true", dest="as_json", help="Emit JSON.")
 
-    p_idx = sub.add_parser("index", help="Build a persistent AudioVectorIndex JSON from a folder of WAV files.")
-    p_idx.add_argument("directory", help="Directory containing WAV files.")
+    p_idx = sub.add_parser("index", help="Build a persistent AudioVectorIndex JSON (file-level or timestamped Audio RAG chunks).")
+    p_idx.add_argument("directory", help="Directory containing audio files (WAV, MP3, FLAC, M4A, OGG, AIFF, CAF...).")
     p_idx.add_argument("-o", "--output", required=True, help="Output index JSON path.")
+    p_idx.add_argument("--chunk-sec", type=float, default=None, help="Enable Audio RAG chunk indexing with window duration in seconds (e.g. 5.0).")
+    p_idx.add_argument("--hop-sec", type=float, default=None, help="Chunk hop stride in seconds (default: chunk_sec / 2).")
 
-    p_srch = sub.add_parser("search", help="Search an AudioVectorIndex for top-K acoustically similar WAVs.")
+    p_srch = sub.add_parser("search", help="Search an AudioVectorIndex for top-K acoustically similar files or timestamped moments.")
     p_srch.add_argument("index_path", help="Saved AudioVectorIndex JSON path.")
-    p_srch.add_argument("query", help="Query WAV path.")
+    p_srch.add_argument("query", help="Query audio path.")
     p_srch.add_argument("-k", "--top-k", type=int, default=5, help="Number of results (default: 5).")
     p_srch.add_argument("--json", "--agent", action="store_true", dest="as_json", help="Emit JSON.")
+
+    p_diar = sub.add_parser("diarize", help="Offline speaker diarization timeline & per-speaker forensic screening.")
+    p_diar.add_argument("source", help="Input audio path.")
+    p_diar.add_argument("--max-speakers", type=int, default=4, help="Maximum speakers to detect (default: 4).")
+    p_diar.add_argument("--num-speakers", type=int, default=None, help="Force exact speaker count.")
+    p_diar.add_argument("--json", "--agent", action="store_true", dest="as_json", help="Emit JSON.")
+    p_diar.add_argument("--markdown", action="store_true", help="Emit Markdown report.")
+
+    p_sign = sub.add_parser("sign", help="Embed an imperceptible tamper-evident DSSS cryptographic watermark into audio.")
+    p_sign.add_argument("source", help="Input audio path.")
+    p_sign.add_argument("-o", "--output", required=True, help="Signed output audio path.")
+    p_sign.add_argument("--secret", default="", help="Optional signing passphrase/secret key.")
+    p_sign.add_argument("--issuer", default="djpython", help="Issuer tag (default: djpython).")
+    p_sign.add_argument("--strength", type=float, default=0.0045, help="Watermark amplitude (default: 0.0045).")
+    p_sign.add_argument("--json", "--agent", action="store_true", dest="as_json", help="Emit JSON receipt.")
+
+    p_ver = sub.add_parser("verify", help="Verify a DjPython tamper-evident audio watermark and detect post-signing edits.")
+    p_ver.add_argument("source", help="Audio path to verify.")
+    p_ver.add_argument("--secret", default="", help="Signing secret used during sign.")
+    p_ver.add_argument("--issuer", default="djpython", help="Expected issuer tag.")
+    p_ver.add_argument("--json", "--agent", action="store_true", dest="as_json", help="Emit JSON report.")
+
+    p_adir = sub.add_parser("audit-dir", help="Batch forensic folder triage, duplicate clustering & HTML/Markdown dashboard export.")
+    p_adir.add_argument("directory", help="Directory containing audio files to audit.")
+    p_adir.add_argument("--html", default=None, help="Optional output HTML triage dashboard path.")
+    p_adir.add_argument("--markdown", default=None, help="Optional output Markdown report path.")
+    p_adir.add_argument("--json-out", default=None, help="Optional output JSON report path.")
+    p_adir.add_argument("--json", "--agent", action="store_true", dest="as_json", help="Print JSON to stdout.")
 
     p_und = sub.add_parser("understand", help="Full AI understanding (Acoustic + Forensics + optional Gemini LLM).")
     p_und.add_argument("source", help="Input audio path.")
@@ -186,9 +219,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "index":
             idx = AudioVectorIndex()
-            n = idx.add_directory(args.directory)
+            n = idx.add_directory(
+                args.directory,
+                chunk_sec=args.chunk_sec,
+                hop_sec=args.hop_sec,
+            )
             out = idx.save(args.output)
-            print(f"Indexed {n} WAV file(s) -> {out}")
+            mode = f"chunked ({args.chunk_sec}s)" if args.chunk_sec else "file-level"
+            print(f"Indexed {n} audio item(s) [{mode}] -> {out}")
             return 0
 
         if args.command == "search":
@@ -198,7 +236,75 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps({"query": args.query, "matches": hits}, indent=2))
             else:
                 for rank, h in enumerate(hits, 1):
-                    print(f"{rank}. {h['id']}  (sim={h['similarity']:.4f}, {h['duration_seconds']:.2f}s)")
+                    print(f"{rank}. {h['id']}  (sim={h['similarity']:.4f}, {h['timestamp_label']})")
+            return 0
+
+        if args.command == "diarize":
+            rep = diarize_audio(
+                args.source,
+                max_speakers=args.max_speakers,
+                num_speakers=args.num_speakers,
+            )
+            if args.as_json:
+                print(json.dumps(rep.to_dict(), indent=2))
+            elif args.markdown:
+                print(rep.to_markdown())
+            else:
+                print(rep.summary)
+                for sp in rep.speakers:
+                    print(
+                        f"  • {sp.speaker}: {sp.total_talk_s:.2f}s ({sp.talk_share_pct:.1f}%), "
+                        f"F0={sp.mean_pitch_hz:.0f} Hz, status={sp.forensic_status}"
+                    )
+                for t in rep.turns:
+                    print(f"    [{t.start_s:05.2f}s - {t.end_s:05.2f}s] {t.speaker} ({t.forensic_note})")
+            return 0
+
+        if args.command == "sign":
+            rec = sign_audio(
+                args.source,
+                args.output,
+                secret=args.secret,
+                issuer=args.issuer,
+                strength=args.strength,
+            )
+            if args.as_json:
+                print(json.dumps(rec.to_dict(), indent=2))
+            else:
+                print(f"Signed {rec.source} -> {rec.output} (digest={rec.content_digest_hex}, SNR={rec.snr_db:.1f} dB)")
+            return 0
+
+        if args.command == "verify":
+            vrep = verify_audio(args.source, secret=args.secret, issuer=args.issuer)
+            if args.as_json:
+                print(json.dumps(vrep.to_dict(), indent=2))
+            else:
+                print(f"Verdict:    {vrep.verdict}")
+                print(f"Detected:   {vrep.watermark_detected} | Valid: {vrep.signature_valid} | Tampered: {vrep.tampered_after_signing}")
+                print(f"Confidence: {vrep.correlation_confidence:.3f} | Digest: {vrep.recovered_digest_hex} (expected {vrep.expected_digest_hex})")
+            return 0
+
+        if args.command == "audit-dir":
+            brep = audit_directory(
+                args.directory,
+                output_html=args.html,
+                output_markdown=args.markdown,
+                output_json=args.json_out,
+            )
+            if args.as_json:
+                print(json.dumps(brep.to_dict(), indent=2))
+            else:
+                print(
+                    f"Audited {brep.total_files} file(s) in {brep.directory}: "
+                    f"HIGH={brep.high_risk_count}, MODERATE={brep.moderate_risk_count}, "
+                    f"LOW={brep.low_risk_count}, Duplicates={len(brep.duplicate_pairs)}"
+                )
+                for it in brep.items[:10]:
+                    print(f"  [{it.risk_level:8s}] {it.authenticity_score:3d}/100  {it.relative_path}")
+                if args.html:
+                    print(f"HTML Dashboard -> {args.html}")
+                if args.markdown:
+                    print(f"Markdown Report -> {args.markdown}")
             return 0
 
         if args.command == "understand":

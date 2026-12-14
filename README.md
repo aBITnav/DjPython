@@ -1,12 +1,12 @@
-# DjPython v2.1 — AI-First Multi-Format Audio Processing, Understanding, Embeddings & Forensics
+# DjPython v2.2 — AI-First Multi-Format Audio Intelligence, Diarization, RAG, Watermarking & 8-Pillar Forensics
 
 <p align="center">
   <a href="https://abitnav.github.io/DjPython/">
     <img src="https://img.shields.io/badge/Launch%20Live%20Forensics%20Studio-GitHub%20Pages-58c4dd?style=for-the-badge&logo=githubpages&logoColor=050810" alt="Launch Live Forensics Studio" />
   </a>
-  <img src="https://img.shields.io/badge/Audio%20Forensics-5--Pillar%20Audit-fc6255?style=for-the-badge" alt="5-Pillar Forensics" />
-  <img src="https://img.shields.io/badge/Embeddings-128--Dim%20%2B%20Vector%20Search-f0c419?style=for-the-badge" alt="Audio Embeddings" />
-  <img src="https://img.shields.io/badge/Agent--Ready-MCP%20Server%20%2B%20Gemini%20Audio-b388eb?style=for-the-badge" alt="MCP + Gemini Audio" />
+  <img src="https://img.shields.io/badge/Audio%20Forensics-8--Pillar%20Audit-fc6255?style=for-the-badge" alt="8-Pillar Forensics" />
+  <img src="https://img.shields.io/badge/Audio%20RAG%20%2B%20Diarization-Offline%20Zero--Dep-f0c419?style=for-the-badge" alt="Audio RAG + Diarization" />
+  <img src="https://img.shields.io/badge/MCP%20Server-13%20Agent%20Tools%20%2B%20Gemini-b388eb?style=for-the-badge" alt="13 MCP Tools + Gemini" />
 </p>
 
 > **Live Browser Audio Forensics & Spectrogram Studio:** **[https://abitnav.github.io/DjPython/](https://abitnav.github.io/DjPython/)**
@@ -31,15 +31,24 @@ flowchart LR
 
 ## Core Capabilities
 
-### 1. 🔎 5-Pillar Audio Forensics & Authenticity (`djpython.forensics`)
-Explainable signal-processing probes that output a transparent **0–100 Authenticity Score**, **Risk Level (`LOW`/`MODERATE`/`HIGH`)**, and **timestamped evidence**:
-- **Splice & Cut-and-Paste Detection:** Sliding-window quiet-percentile noise-floor tracker catching sudden background discontinuities (`> 8 dB` & `z ≥ 2.8σ`) with exact timestamps.
-- **Lossy Re-Encoding / Fake-Lossless Cutoff Detector:** Detects sharp high-frequency Nyquist brick-wall cliffs (e.g., MP3 128k / neural vocoders saved inside 44.1/48 kHz WAV containers).
-- **Synthetic / Deepfake Artifact Probes:** Flags exact digital zero-padding stretches (real mics retain thermal noise) and hyper-uniform robotic zero-jitter pitch tones.
-- **50 Hz / 60 Hz ENF (Electric Network Frequency) Mains-Hum Continuity:** Narrowband Goertzel DFT checking power-grid hum presence and continuity across sequential windows to spot hidden edits.
-- **Signal Integrity Audit:** Hard digital clipping (`±1.0` full scale) counter and DC offset bias detector.
+### 1. 🔎 8-Pillar Audio Forensics & Authenticity (`djpython.forensics`)
+Explainable signal-processing & container-provenance probes that output a transparent **0–100 Authenticity Score**, **Risk Level (`LOW`/`MODERATE`/`HIGH`)**, and **timestamped evidence**:
+- **1. Splice & Cut-and-Paste Detection:** Sliding-window quiet-percentile noise-floor tracker catching sudden background discontinuities (`> 8 dB` & `z ≥ 2.8σ`) with exact timestamps.
+- **2. Format-Aware Lossy / Fake-Lossless Cutoff Detector:** Distinguishes native lossy `.mp3`/`.m4a` ceilings from fraudulent MP3/vocoder audio disguised inside `.wav`/`.flac` containers.
+- **3. Synthetic / Deepfake Artifact Probes:** Flags exact digital zero-padding stretches (real mics retain thermal noise) and hyper-uniform robotic zero-jitter pitch tones.
+- **4. Hann-Windowed 50/60 Hz ENF Mains-Hum Continuity:** Narrowband Goertzel DFT checking power-grid hum continuity across sequential windows to spot hidden edits.
+- **5. Signal Integrity Audit:** Hard digital clipping (`±1.0` full scale) counter and DC offset bias detector.
+- **6. Stereo Phase Coherence & Mono-Splice Detection:** Tracks sliding L/R correlation and Mid/Side ratio to catch mono AI voice-clone insertions or phase inversions inside stereo recordings.
+- **7. Copy-Move Cloned Segment Forgery Detector:** Flags duplicated/cut-and-pasted non-periodic segments within the same recording with `(source_s → clone_s)` correlation proof.
+- **8. Container & Software Metadata Provenance:** Pure-Python binary scanner for RIFF `LIST/INFO`, ID3v2 `TSSE`, MP4 `©too`, and FLAC Vorbis tags (surfacing editing/synthesis tools like Audacity, FFmpeg, or ElevenLabs).
 
-### 2. 🧠 Audio Understanding & Acoustic Insights (`djpython.insights` & `djpython.ai_providers`)
+### 2. 🗣️ Offline Speaker Diarization, Audio RAG, Watermarking & Batch Triage
+- **Offline Speaker Diarization (`djpython.diarization`):** Zero-dependency VAD turn segmentation + timbre/pitch cosine clustering + **per-speaker forensic screening** (detects when one speaker is synthetic/robotic while another is organic).
+- **Audio RAG Timestamped Chunk Search (`AudioVectorIndex.add_chunked`):** Index long podcasts/meetings into overlapping timestamped windows (`--chunk-sec 5`) and retrieve exact matching moments (`00:14.0 - 00:19.0`).
+- **Tamper-Evident DSSS Audio Watermarking (`djpython.watermark`):** Embed an imperceptible (`~ -44 dB`, SNR > 30 dB) high-band spread-spectrum cryptographic watermark (`sign_audio`) carrying a keyed perceptual digest so `verify_audio` proves authenticity and catches post-signing cuts or edits even if metadata is stripped.
+- **Batch Folder Triage Dashboard (`djpython.batch`):** Audit entire mixed-format directories (`djpython audit-dir`), rank files `HIGH → LOW` risk, cluster cross-file near-duplicates, and export standalone dark-mode **HTML / Markdown / JSON** dashboards.
+
+### 3. 🧠 Audio Understanding & Acoustic Insights (`djpython.insights` & `djpython.ai_providers`)
 - **Offline Acoustic Intelligence (`analyze_audio`):** Integrated approximate LUFS loudness, RMS/Peak/Crest factor, dynamic range classification, spectral centroid/rolloff/bandwidth/flatness, pitch $F_0$ & jitter, Krumhansl–Schmuckler musical key estimation, onset BPM tempo, energy VAD active speech/music segmentation, 0–100 acoustic quality grade, and plain-English insights.
 - **Multimodal AI Understanding (`understand_audio`):** Automatically enriches acoustic & forensic outputs with **Google Gemini Audio (`gemini-2.5-flash`)** transcripts, speaker emotion, acoustic events, and action items whenever `GEMINI_API_KEY` is set—falling back cleanly to offline intelligence with zero crash!
 
@@ -68,7 +77,7 @@ Plug DjPython straight into **Antigravity, Claude Desktop, or Cursor** (`AGENTS.
   }
 }
 ```
-Exposes 9 agent tools: `analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`, `convert_audio`, `supported_formats`.
+Exposes 13 agent tools: `analyze_audio`, `forensics_audit`, `embed_audio`, `compare_audio`, `search_audio_index`, `understand_audio`, `process_audio`, `convert_audio`, `supported_formats`, `diarize_audio`, `sign_audio`, `verify_audio`, `audit_directory`.
 
 ---
 
@@ -109,7 +118,14 @@ djpython process raw.mp3 -o clean.flac --highpass 80 --trim-db -40 --lufs -16
 djpython convert voice_memo.m4a -o voice_memo.wav
 djpython formats --agent
 
-# 7. Launch native stdio MCP server for AI agents
+# 7. Offline speaker diarization, Audio RAG chunking, tamper-evident watermarking & batch triage
+djpython diarize interview.m4a --markdown
+djpython index ./podcasts -o rag.index.json --chunk-sec 5.0 --hop-sec 2.5
+djpython sign original.wav -o signed.wav --secret my-key --issuer studio
+djpython verify signed.wav --secret my-key --issuer studio
+djpython audit-dir ./evidence_folder --html triage_dashboard.html --markdown triage.md
+
+# 8. Launch native stdio MCP server (13 tools) for AI agents
 djpython mcp
 ```
 

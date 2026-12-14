@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "djpython"
-version = "2.1.0"
+version = "2.2.0"
 description = "AI-First Audio Processing, Acoustic Understanding, Embeddings, Vector Search, Audio Forensics & MCP Server."
 readme = "README.md"
 license = "MIT"

@@ -1,3 +1,13 @@
+2.2.0 (2026-12-13)
+------------------
+- Upgraded Audio Forensics to 8 explainable pillars (`djpython.forensics`): added Hann-windowed ENF Goertzel DFT, Stereo L/R phase coherence & mono-splice detection, Copy-Move cloned segment forgery detection, and pure-Python binary metadata provenance (RIFF INFO, ID3v2, MP4 atoms, FLAC Vorbis).
+- Added zero-dependency Offline Speaker Diarization & per-speaker synthetic forensic screening (`djpython.diarization`, `djpython diarize`).
+- Added Audio RAG sliding-window timestamped chunk indexing & moment search (`AudioVectorIndex.add_chunked`, `djpython index --chunk-sec`).
+- Added Tamper-Evident Spread-Spectrum DSSS Audio Watermarking & cryptographic verification (`djpython.watermark`, `djpython sign` / `djpython verify`).
+- Added Batch Forensic Folder Triage with cross-file near-duplicate clustering & standalone dark-mode HTML/Markdown dashboards (`djpython.batch`, `djpython audit-dir`).
+- Upgraded `docs/index.html` into a 3-tab WebAudio Studio with Live Microphone recording, Drag-and-Drop upload, Copy-Move preset, One-Click JSON/Markdown/PNG Evidence Card export, A/B Forensic Difference Spectrogram, and Interactive Speaker Diarization + Audio RAG Explorer.
+- Expanded stdio MCP server to 13 agent tools.
+
 2.1.0 (2026-12-13)
 ------------------
 - Added universal multi-format audio I/O (`load_audio`, `save_audio`, `available_decoders`) supporting PCM WAV, IEEE 32/64-bit float WAV, AIFF, MP3, FLAC, M4A/AAC, OGG, OPUS, CAF, WebM, and MP4 audio via a zero-pip-install cascade (stdlib + auto-detected `ffmpeg` / macOS built-in `afconvert` / `sox` / optional `soundfile`).
