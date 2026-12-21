@@ -6,6 +6,9 @@
   </a>
   <img src="https://img.shields.io/badge/Audio%20Forensics-8--Pillar%20Audit-fc6255?style=for-the-badge" alt="8-Pillar Forensics" />
   <img src="https://img.shields.io/badge/Audio%20RAG%20%2B%20Diarization-Offline%20Zero--Dep-f0c419?style=for-the-badge" alt="Audio RAG + Diarization" />
+  <a href="https://github.com/eAbhiSoft/DjPython/actions/workflows/ci.yml">
+    <img src="https://github.com/eAbhiSoft/DjPython/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  </a>
   <img src="https://img.shields.io/badge/MCP%20Server-13%20Agent%20Tools%20%2B%20Gemini-b388eb?style=for-the-badge" alt="13 MCP Tools + Gemini" />
 </p>
 
