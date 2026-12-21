@@ -49,9 +49,9 @@ dev = [
 djpython = "djpython.cli:main"
 
 [project.urls]
-Homepage = "https://abitnav.github.io/DjPython/"
-Repository = "https://github.com/aBITnav/DjPython"
-Issues = "https://github.com/aBITnav/DjPython/issues"
+Homepage = "https://eabhisoft.github.io/DjPython/"
+Repository = "https://github.com/eAbhiSoft/DjPython"
+Issues = "https://github.com/eAbhiSoft/DjPython/issues"
 
 [tool.setuptools.packages.find]
 include = ["djpython*"]
