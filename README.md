@@ -1,7 +1,7 @@
 # DjPython v2.2 — AI-First Multi-Format Audio Intelligence, Diarization, RAG, Watermarking & 8-Pillar Forensics
 
 <p align="center">
-  <a href="https://abitnav.github.io/DjPython/">
+  <a href="https://eabhisoft.github.io/DjPython/">
     <img src="https://img.shields.io/badge/Launch%20Live%20Forensics%20Studio-GitHub%20Pages-58c4dd?style=for-the-badge&logo=githubpages&logoColor=050810" alt="Launch Live Forensics Studio" />
   </a>
   <img src="https://img.shields.io/badge/Audio%20Forensics-8--Pillar%20Audit-fc6255?style=for-the-badge" alt="8-Pillar Forensics" />
@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/MCP%20Server-13%20Agent%20Tools%20%2B%20Gemini-b388eb?style=for-the-badge" alt="13 MCP Tools + Gemini" />
 </p>
 
-> **Live Browser Audio Forensics & Spectrogram Studio:** **[https://abitnav.github.io/DjPython/](https://abitnav.github.io/DjPython/)**
+> **Live Browser Audio Forensics & Spectrogram Studio:** **[https://eabhisoft.github.io/DjPython/](https://eabhisoft.github.io/DjPython/)**
 >
 > **DjPython v2.1** is an **AI-first, zero-dependency-capable Python library, CLI, and native MCP Server** built to be the go-to toolkit for **multi-format audio processing (`WAV`, `MP3`, `FLAC`, `M4A/AAC`, `OGG`, `OPUS`, `AIFF`, `CAF`, `MP4`), acoustic insights, semantic audio embeddings & search, constellation fingerprinting, and 5-pillar audio forensics** — with optional NumPy/SciPy acceleration and native **Google Gemini multimodal audio understanding**.
 
@@ -154,8 +154,8 @@ python3 -m unittest discover -s tests -v
 
 ## License & Copyright
 
-[![License: eAbhiSoft EASL-1.0](https://img.shields.io/badge/License-eAbhiSoft_EASL--1.0-6366f1?style=flat-square)](https://abitnav.github.io/eAbhiSoft/license.html)
+[![License: eAbhiSoft EASL-1.0](https://img.shields.io/badge/License-eAbhiSoft_EASL--1.0-6366f1?style=flat-square)](https://eabhisoft.github.io/eAbhiSoft/license.html)
 
-**Copyright © 2018–2026 [eAbhiSoft](https://abitnav.github.io/eAbhiSoft/) — Founded by [Abhinav Jha (`aBITnav`)](https://github.com/aBITnav)**
+**Copyright © 2018–2026 [eAbhiSoft](https://eabhisoft.github.io/eAbhiSoft/) — Founded by [Abhinav Jha (`aBITnav`)](https://github.com/aBITnav)**
 
-This project is an official artifact under the **eAbhiSoft** umbrella, licensed under the **[eAbhiSoft Public License v1.0 (`EASL-1.0`)](LICENSE)** (`LicenseRef-EASL-1.0`) — see [COPYRIGHT.md](COPYRIGHT.md), [NOTICE](NOTICE), and the [Interactive License Portal](https://abitnav.github.io/eAbhiSoft/license.html).
+This project is an official artifact under the **eAbhiSoft** umbrella, licensed under the **[eAbhiSoft Public License v1.0 (`EASL-1.0`)](LICENSE)** (`LicenseRef-EASL-1.0`) — see [COPYRIGHT.md](COPYRIGHT.md), [NOTICE](NOTICE), and the [Interactive License Portal](https://eabhisoft.github.io/eAbhiSoft/license.html).

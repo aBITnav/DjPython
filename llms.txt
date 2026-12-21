@@ -1,6 +1,6 @@
 # DjPython v2.2 — AI-First Multi-Format Audio Intelligence, Diarization, RAG, Watermarking & 8-Pillar Forensics
-> Repo: https://github.com/aBITnav/DjPython
-> Interactive WebAudio Forensics & Spectrogram Studio: https://abitnav.github.io/DjPython/
+> Repo: https://github.com/eAbhiSoft/DjPython
+> Interactive WebAudio Forensics & Spectrogram Studio: https://eabhisoft.github.io/DjPython/
 
 ## Core Capabilities
 - Acoustic Insights (`djpython.insights.analyze_audio`): LUFS loudness, RMS/Peak/Crest, spectral centroid/rolloff/bandwidth/flatness, pitch F0, musical key, BPM, VAD segmentation, content classification, quality score.
