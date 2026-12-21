@@ -7,7 +7,7 @@ name = "djpython"
 version = "2.2.0"
 description = "AI-First Audio Processing, Acoustic Understanding, Embeddings, Vector Search, Audio Forensics & MCP Server."
 readme = "README.md"
-license = "MIT"
+license = "LicenseRef-EASL-1.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
 authors = [

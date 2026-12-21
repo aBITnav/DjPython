@@ -1,3 +1,8 @@
+# Copyright (c) 2018-2026 eAbhiSoft — Abhinav Jha (aBITnav)
+# Licensed under the eAbhiSoft Public License v1.0 (EASL-1.0)
+# SPDX-License-Identifier: LicenseRef-EASL-1.0
+# https://abitnav.github.io/eAbhiSoft/license.html
+
 """DjPython v2.2: AI-First Multi-Format Audio Intelligence, Diarization, RAG, Watermarking & 8-Pillar Forensics."""
 
 from djpython.ai_providers import understand_audio
